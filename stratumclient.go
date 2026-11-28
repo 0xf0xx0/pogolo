@@ -1306,13 +1306,15 @@ func (client *StratumClient) batchSv2SubmissionsRoutine(ctx context.Context) {
 	lastSequence := uint32(0)
 	batchSize := uint32(0)
 	diffSum := float64(0)
+	timer := time.NewTimer(remainingWindow)
+	defer timer.Stop()
 
 	for {
 		startTime := time.Now()
 		select {
 		case <-ctx.Done():
 			return
-		case <-time.After(remainingWindow):
+		case <-timer.C:
 			if batchSize > 0 {
 				client.writeSv2Msg(&stratumv2.SubmitSharesSuccess{
 					ChannelID:               uint32(client.ID),
@@ -1323,6 +1325,7 @@ func (client *StratumClient) batchSv2SubmissionsRoutine(ctx context.Context) {
 				diffSum = 0
 				batchSize = 0
 				remainingWindow = maxWindow
+				timer.Reset(remainingWindow)
 			}
 		case seq := <-client.batchSubmissionChan:
 			lastSequence = seq.sequence
@@ -1343,6 +1346,7 @@ func (client *StratumClient) batchSv2SubmissionsRoutine(ctx context.Context) {
 
 			remainingWindow -= elapsed
 			remainingWindow = min((remainingWindow+elapsed/2)-1, maxWindow)
+			timer.Reset(remainingWindow)
 		}
 	}
 }
