@@ -62,20 +62,26 @@ type getInfoRes struct {
 	ActiveChain   string           `json:"activeChain"`
 	Version       string           `json:"version"`
 	Uptime        uint64           `json:"uptime"`
+	CurrentJob    jobInfo          `json:"currentJob"`
 	Workers       []miniWorkerInfo `json:"gophers"`
 	BlocksFound   []solvedBlock    `json:"blocksFound"`
+}
+type jobInfo struct {
+	ID       string `json:"id"`
+	TxnCount uint64 `json:"transactionCount"`
+	Subsidy  int64  `json:"subsidy"`
 }
 
 // stores solved block info
 type solvedBlock struct {
 	Hash        chainhash.Hash `json:"hash"`
-	Gopher      string         `json:"gopher"`
-	Extranonce2 string         `json:"extranonce2"`
-	Diff        float64        `json:"difficulty"`
-	Timestamp   uint64         `json:"timestamp"`
 	Height      uint64         `json:"height"`
+	Diff        float64        `json:"difficulty"`
+	Gopher      string         `json:"gopher"`
 	Nonce       uint32         `json:"nonce"`
+	Extranonce2 string         `json:"extranonce2"`
 	Version     int32          `json:"version"`
+	Timestamp   uint64         `json:"timestamp"`
 }
 type pogoloMetrics struct {
 	TotalWorkers   prometheus.Gauge
@@ -200,8 +206,9 @@ func getInfo(res http.ResponseWriter, req *http.Request) {
 		authorityKey = stratumv2.SerializeAuthorityKey(sv2AuthorityKeypair.PublicKey())
 	}
 	currTemplateLock.RLock()
-	defer currTemplateLock.RUnlock()
-	if currTemplate == nil {
+	tmpl := currTemplate
+	currTemplateLock.RUnlock()
+	if tmpl == nil {
 		/// skip block height and avoid nil pointer deref
 		/// also skip found blocks cause if currTemplate is nil the backend node
 		/// hasnt fully inited
@@ -213,6 +220,7 @@ func getInfo(res http.ResponseWriter, req *http.Request) {
 			Version:      VERSION,
 			AuthorityKey: authorityKey,
 			BlocksFound:  []solvedBlock{},
+			CurrentJob:   jobInfo{},
 		})
 		return
 	}
@@ -229,6 +237,11 @@ func getInfo(res http.ResponseWriter, req *http.Request) {
 		Version:       VERSION,
 		ActiveChain:   backendChainParams.Name,
 		AuthorityKey:  authorityKey,
+		CurrentJob: jobInfo{
+			ID:       strconv.FormatUint(currTemplate.ID, 16),
+			TxnCount: currTemplate.NumTxns - 1, // -1 cause it includes coinbase
+			Subsidy:  currTemplate.Subsidy,
+		},
 	})
 }
 

@@ -72,6 +72,20 @@ components:
         version:
           type: string
           description: pogolo version
+    CurrentJobInfo:
+      type: object
+      required:
+        - id
+        - transactionCount
+        - subsidy
+      properties:
+        id:
+          type: string
+          description: Hex-encoded job ID (uint64)
+        transactionCount:
+          type: string
+        subsidy:
+          type: integer
 
     MiniGopherInfo:
       type: object
