@@ -155,6 +155,13 @@ var (
 	sv2StaticKeypair    *stratumv2.Keypair
 )
 
+func requestGBT() {
+	select {
+	case triggerGBT <- struct{}{}:
+	default:
+	}
+}
+
 func main() {
 	cli.RootCommandHelpTemplate = oigiki.ProcessTags(commandHelpTemplate)
 	app := &cli.Command{
@@ -375,10 +382,7 @@ func startup(rootCtx context.Context) error {
 		/// we do not care
 		OnFilteredBlockConnected: func(height int32, _ *wire.BlockHeader, _ []*btcutil.Tx) {
 			/// ok we kinda care
-			select {
-			case triggerGBT <- struct{}{}:
-			default:
-			}
+			requestGBT()
 		},
 		OnFilteredBlockDisconnected: func(_ int32, _ *wire.BlockHeader) {},
 		/// only needed for the backend.NotifyBlocks() call later
@@ -636,10 +640,11 @@ func backendRoutine(ctx context.Context) {
 				{
 					if count, err := backend.GetBlockCount(); err == nil {
 						currTemplateLock.RLock()
-						if count >= currTemplate.Height {
-							triggerGBT <- struct{}{}
-						}
+						chainGrew := count >= currTemplate.Height
 						currTemplateLock.RUnlock()
+						if chainGrew {
+							requestGBT()
+						}
 					} else {
 						globalLogError(err.Error())
 					}
@@ -733,10 +738,7 @@ func backendRoutine(ctx context.Context) {
 					/// zmq and websocket fire on our blocks as well; skip here if enabled
 					/// this is STUPID GRAAAAAAAAAAAAAAAAAH
 					if !pollDisabled {
-						select {
-						case triggerGBT <- struct{}{}:
-						default:
-						}
+						requestGBT()
 					}
 
 					/// do vanity things
@@ -778,7 +780,7 @@ func backendRoutine(ctx context.Context) {
 	}()
 
 	/// queue initial job template fetch
-	triggerGBT <- struct{}{}
+	requestGBT()
 
 	/// TODO: extend longpoll timeout upstream, add note upstream about longpoll hogging
 	templateReq := &btcjson.TemplateRequest{

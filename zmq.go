@@ -41,6 +41,6 @@ func zmqListener(socket zmq4.Socket) {
 		if string(msg.Frames[0]) != "hashblock" {
 			continue
 		}
-		triggerGBT <- struct{}{}
+		requestGBT()
 	}
 }
