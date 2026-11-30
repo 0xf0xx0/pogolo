@@ -527,6 +527,7 @@ func BenchmarkSv2Submit(b *testing.B) {
 // util
 
 func parseIdentityTest(userIdentity string, t *testing.T) (nickname string, decoded address.Address, ok bool) {
+	t.Helper()
 	t.Log(userIdentity)
 	decoded, nickname, err := parseUserIdentity(userIdentity)
 	if err != nil {
@@ -538,6 +539,7 @@ func parseIdentityTest(userIdentity string, t *testing.T) (nickname string, deco
 }
 
 func sendSv1ReqAndWaitForRes(t testing.TB, r stratum.Message, lpipe net.Conn) stratum.Response {
+	t.Helper()
 	b, err := r.Marshal()
 	if err != nil {
 		t.Fatalf("error marshalling req: %s", err)
@@ -576,6 +578,7 @@ func readSv1Notif(t testing.TB, lpipe net.Conn) stratum.Notification {
 	return res
 }
 func validateSv1Res(req *stratum.Request, res stratum.Response, t *testing.T) {
+	t.Helper()
 	if req.MessageID != res.MessageID {
 		t.Errorf("Message ID mismatch: expected %d, got %d", req.MessageID, res.MessageID)
 	}
@@ -599,6 +602,7 @@ func initClient() (net.Conn, *StratumClient, chan blockSubmission) {
 
 // flip suggDiff to true to drop the diff to 0.16
 func ezInitSv1Client(t testing.TB, suggDiff bool) (net.Conn, *StratumClient, stratum.MiningNotifyParams) {
+	t.Helper()
 	s, _ := strconv.ParseUint(submitParams.JobID, 16, 64)
 	currTemplateID = s - 1
 	currTemplate, _ = CreateJobTemplate(MOCK_BLOCK_TEMPLATE)
@@ -633,6 +637,7 @@ func ezInitSv1Client(t testing.TB, suggDiff bool) (net.Conn, *StratumClient, str
 }
 
 func ezInitSv2Client(t testing.TB) (net.Conn, *stratumv2.CipherState, *stratumv2.CipherState) {
+	t.Helper()
 	lpipe, c, _ := initClient()
 	_ = c
 	hs := &stratumv2.HandshakeState{}
@@ -689,6 +694,7 @@ func ezInitSv2Client(t testing.TB) (net.Conn, *stratumv2.CipherState, *stratumv2
 	return lpipe, send, recv
 }
 func sendSv2ReqAndWaitForRes(t testing.TB, frame []byte, lpipe net.Conn, readcrypt *stratumv2.CipherState) *stratumv2.Frame {
+	t.Helper()
 	_, err := lpipe.Write(frame)
 	if err != nil {
 		t.Log("write")
@@ -704,6 +710,7 @@ func sendSv2ReqAndWaitForRes(t testing.TB, frame []byte, lpipe net.Conn, readcry
 }
 
 func shittyCpuMiner(target float64, versionMask bool, c *StratumClient, notify *stratum.MiningNotifyParams, t *testing.T) (*stratum.Request, bool) {
+	t.Helper()
 	job := c.CurrentJob
 	header := job.Header
 	submit := stratum.MiningSubmitParams{
@@ -741,7 +748,7 @@ func shittyCpuMiner(target float64, versionMask bool, c *StratumClient, notify *
 
 	stop := uint32(4294967290)
 
-	t.Logf("mining for %d iters (target: %f)", stop, target)
+	t.Logf("mining (target: %f)", target)
 	hash := chainhash.Hash{}
 	for {
 		if header.Nonce >= stop {
