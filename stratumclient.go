@@ -1344,8 +1344,8 @@ func (client *StratumClient) batchSv2SubmissionsRoutine(ctx context.Context) {
 				continue
 			}
 
-			remainingWindow -= elapsed
-			remainingWindow = min((remainingWindow+elapsed/2)-1, maxWindow)
+			bump := maxWindow * time.Second / (elapsed + time.Second)
+			remainingWindow = max(0, min(remainingWindow-elapsed+bump, maxWindow))
 			timer.Reset(remainingWindow)
 		}
 	}

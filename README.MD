@@ -169,6 +169,10 @@ the onchain address is also optional if the pool has a default address configure
 to reproduce shares/s result:  
 benchmark with https://github.com/Erikslund-net/open-pool-benchmark
 
+# profiling
+open `http://<pogolo ip>:5662/debug/pprof/profile?seconds=6000` to record a cpu profile.  
+once recorded, send me the profile, either via my email on my site, the osmu forums at https://osmu.xyz/u/0xf0xx0, or the osmu discord `#pogolo`
+
 # TODO
 - link stratum and mining docs  
    waiting for bip 41  
@@ -197,6 +201,15 @@ none yet :3
 6554 `000000000000001cb2e0dc0f2d0914367ba93167ff41b51e64cb261162212ed2`  
 6572 `00000000000000325c81dc789b84b62dc06e083c8a805c0dadeba8049e853a6f`  
 6589 `0000000000000039232cc6b9ce14c85b951c3fbb47c7ef5d67744aba69eb00ad`  
+8608 `0000000000000009f43b5f2aeb75460ac9c2d5656fda2d8b6104a77cbc8f8d5a`  
+8651 `000000000000000d5b26f8b8184f4aab9be32c0e520c5631c73d74fb1e37fa7e`  
+8668 `000000000000000693ba3ec07988fa25b87619d21502330465f7d30f40af0a6e`  
+8669 `000000000000000b4749c83a4d79248a9586c605f59b932af9222dfd103b582d`  
+8672 `0000000000000010e4022fd3a422f8d85d1ac7d70dfe398295e86c85536b0e21`  
+8674 `0000000000000002b79391eadcd90fe1400e275ef3fe9bbe84dfd99cbd30ddbd`  
+8678 `000000000000000149d9c0e10eb96f0778de27f44ec1178ff067c980d9a7f93a`  
+8684 `000000000000000b523db3ff83e6d683f3268f36efec4faa366fdf2a21f53f59`  
+8685 `000000000000000fd95dd93d90946f9ce9f6ec20ffeeddb7f8545d2c1988340c`  
 
 ## testnet4
 151973 `000000000000000079a9aeebf8ab51a6448b0db1a556eca26cbedf1d6f55b67b`  

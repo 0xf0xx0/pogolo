@@ -497,6 +497,7 @@ func startup(rootCtx context.Context) error {
 		}
 		for _, addr := range addrs {
 			addr := strings.Split(addr.String(), "/")[0]
+			/// listen on link-local as well
 			if strings.HasPrefix(addr, "fe80::") {
 				addr += "%" + inter.Name
 			}
