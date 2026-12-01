@@ -15,7 +15,6 @@ const (
 	EXTRANONCE_SIZE      = 4                  // in bytes
 	DEFAULT_DIFFICULTY   = 1024               // for gpu, fpga, and asic miners
 	DEFAULT_COINBASE_TAG = "/pogolo - decentralize or die/"
-	LOWPOWER_DIFFICULTY  = 0.16        // cpuminer diff
 	MIN_DIFFICULTY       = 0.0002      // hard min
 	HASHRATE_WINDOW      = uint64(600) // 10 min windows
 )
@@ -56,20 +55,23 @@ var (
 	ERROR_UNPROCESSABLE = stratum.Error{Code: 422, Message: "Unprocessable content"}
 )
 
-var Target1U256 = func() stratumv2.U256 {
+// lowest possible diff (bdiff)
+// source: https://en.bitcoin.it/wiki/Difficulty#How_is_difficulty_calculated?_What_is_the_difference_between_bdiff_and_pdiff?
+var Target1 = func() stratumv2.U256 {
 	u := stratumv2.U256{}
-	// source: https://en.bitcoin.it/wiki/Difficulty#How_is_difficulty_calculated?_What_is_the_difference_between_bdiff_and_pdiff?
 	// we wanna use the truncated one to stick to bdiff
 	u.SetString("00000000FFFF0000000000000000000000000000000000000000000000000000")
 	return u
 }()
 
+// TODO: upstream
 var genesisHash = chainhash.Hash([chainhash.HashSize]byte{
 	0x97, 0xd4, 0x91, 0x4a, 0x67, 0x0d, 0x20, 0x4b,
 	0x47, 0x6a, 0xff, 0x6f, 0xfd, 0x46, 0x45, 0x3d,
 	0x33, 0x1c, 0xdc, 0x52, 0x32, 0x7d, 0x7e, 0x63,
 	0xc1, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
 })
+
 var TestNet5Params = chaincfg.Params{
 	Name:        "testnet5",
 	Net:         0x46495645,

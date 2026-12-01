@@ -310,7 +310,7 @@ func diffToTarget(d float64) stratumv2.U256 {
 	const scale = 1_000_000
 	rounded := int64(math.Round(d * scale))
 	if rounded <= 0 {
-		return constants.Target1U256
+		return constants.Target1
 	}
 
 	/// target1 * scale = (0xffff * scale) << 208.

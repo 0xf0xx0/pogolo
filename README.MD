@@ -13,6 +13,7 @@ _want a go pool you can run on the public internet? check out https://github.com
 - [features](#features)
 - [install](#install)
     - [umbrel](#umbrel)
+    - [start9](#start9)
     - [docker](#docker)
     - [go](#go)
     - [manual install](#manual-install)
@@ -72,6 +73,11 @@ the api is documented in [`openapi.yaml`](./openapi.yaml), and exposed at `/open
 get pogolo from the umbrel app store: https://apps.umbrel.com/app/pogolo  
 it comes with a pretty webui based off of the umbrel bitcoin app :3  
 then point your miners to stratum+tcp://umbrel.local:5661 or stratum2+tcp://umbrel.local:5661
+
+## start9
+
+get pogolo from the start9 community store: https://marketplace.start9.com/?registry=https://community-registry.start9.com/&id=pogolo  
+it also comes with its own webui :3  
 
 ## docker
 

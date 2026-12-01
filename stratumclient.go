@@ -343,12 +343,7 @@ func (client *StratumClient) startMining() {
 	/// the client may have suggested a difficulty before fully initialized
 	/// if they haven't, we alert them to our default diff here
 	if client.SuggestedDifficulty == 0 {
-		if client.UserAgent == "cpuminer" || client.UserAgent == "nerdminer" {
-			/// use the lowpower diff
-			client.setDifficulty(constants.LOWPOWER_DIFFICULTY)
-		} else {
-			client.setDifficulty(conf.DefaultDifficulty)
-		}
+		client.setDifficulty(conf.DefaultDifficulty)
 	} else {
 		if client.protocol == 2 {
 			client.logf("guessed initial difficulty {blue}%g", client.SuggestedDifficulty)
@@ -491,7 +486,7 @@ func (client *StratumClient) processSv2Loop(ctx context.Context, reader io.Reade
 				/// if its too large, reject
 				/// intentionally loose; if the client wants to UpdateChannel
 				/// with the same value thats on them
-				if !constants.Target1U256.IsMetBy(msg.MaxTarget) {
+				if !constants.Target1.IsMetBy(msg.MaxTarget) {
 					client.logError("new target difficulty too low")
 					client.writeSv2Msg(&stratumv2.UpdateChannelError{
 						ChannelID: msg.ChannelID,
@@ -824,7 +819,7 @@ func (client *StratumClient) calcNextDifficulty() {
 	delta := 0.0
 	/// for diffs below 512, use low-power routine
 	if client.TargetDifficulty <= 512.0 {
-		delta = client.TargetDifficulty * (1 + (absDifference * 0.1))
+		delta = max(constants.MIN_DIFFICULTY, client.TargetDifficulty*(1+(absDifference*0.1)))
 	} else {
 		/// cap the adjustment at +-1024
 		delta = min(math.Pow(2, absDifference*2), 1024)
@@ -1097,9 +1092,9 @@ func (client *StratumClient) createLogPrefixes() {
 }
 func (client *StratumClient) validateSv2ChannelOpen(requestID uint32, maxTarget stratumv2.U256, nominalHashRate float32) bool {
 	// validate max target
-	if constants.Target1U256.Compare(maxTarget) == 1 {
+	if constants.Target1.Compare(maxTarget) == 1 {
 		client.logError("provided max target is out of range")
-		client.logErrorf("{red}%s{/red} > {green}%s", maxTarget.String(), constants.Target1U256.String())
+		client.logErrorf("{red}%s{/red} > {green}%s", maxTarget.String(), constants.Target1.String())
 		client.writeSv2Msg(&stratumv2.OpenMiningChannelError{
 			RequestID: requestID,
 			ErrorCode: stratumv2.MaxTargetOutOfRangeError,
