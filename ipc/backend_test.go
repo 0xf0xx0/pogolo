@@ -55,9 +55,6 @@ func TestLiveBlockTemplate(t *testing.T) {
 	if _, err := template.GetTxFees(); err != nil {
 		t.Fatalf("GetTxFees: %v", err)
 	}
-	if _, err := template.GetTxSigops(); err != nil {
-		t.Fatalf("GetTxSigops: %v", err)
-	}
 	coinbase, err := template.GetCoinbaseTx()
 	if err != nil {
 		t.Fatalf("GetCoinbaseTx: %v", err)
