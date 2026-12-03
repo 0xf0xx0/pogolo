@@ -414,6 +414,7 @@ func startup(rootCtx context.Context) error {
 		if err != nil {
 			return cli.Exit(fmt.Sprintf("failed to connect to ipc: %s", err), constants.EXIT_BACKEND)
 		}
+		backendIPC = ipc
 		defer ipc.Release()
 	}
 
@@ -704,41 +705,23 @@ func backendRoutine(ctx context.Context) {
 
 	/// block notifications
 	pollDisabled := false /// for submissions
-	if conf.Backend.IPCHost != "" {
-		addr, err := net.ResolveUnixAddr("unix", conf.Backend.IPCHost)
-		if err != nil {
-			globalLogError(err.Error())
-			return
-		}
-		conn, err := net.DialUnix("unix", nil, addr)
-		if err != nil {
-			globalLogError(err.Error())
-			return
-		}
-		ipc, err := ipc.NewClient(conn, ctx)
-		if err != nil {
-			globalLogError(err.Error())
-			return
-		}
-		defer ipc.Release()
-		sticky, err := ipc.GetTip()
-		if err != nil {
-			globalLogError(err.Error())
-			return
-		}
-		globalLog(fmt.Sprintf("%d %s", sticky.Height, sticky.Hash))
-		// for {
-		// 	ipc.WaitTip(float64(time.Duration(conf.JobInterval) * time.Second))
-		// 	tmpl, _ := ipc.GetBlockTemplate()
-		// 	/// ??? submitblock or submitsolution?
-		// 	tmpl.SubmitSolution(nil, func(bt mining.BlockTemplate_submitSolution_Params) error {
-		// 		bt.SetNonce()
-		// 		bt.SetTimestamp()
-		// 		bt.SetVersion()
-		// 		return bt.SetCoinbase()
-		// 	})
-		// }
-	} else if conf.Backend.Websocket {
+	// if conf.Backend.IPCHost != "" {
+	// 	var prevTip *chainhash.Hash
+	// 	for {
+	// 		tip, _ := backendIPC.WaitTipChanged(prevTip, float64(time.Duration(conf.JobInterval)*time.Second*1000))
+	// 		prevTip = &tip.Hash
+	// 		tmpl, _ := backendIPC.GetBlockTemplate()
+	// 		tmpl.GetCoinbaseMerklePath()
+	// 		// 	/// ??? submitblock or submitsolution?
+	// 		// 	tmpl.SubmitSolution(nil, func(bt mining.BlockTemplate_submitSolution_Params) error {
+	// 		// 		bt.SetNonce()
+	// 		// 		bt.SetTimestamp()
+	// 		// 		bt.SetVersion()
+	// 		// 		return bt.SetCoinbase()
+	// 		// 	})
+	// 	}
+	// } else
+	if conf.Backend.Websocket {
 		pollDisabled = true
 		/// wait for new blocks to come in
 		if err := backend.NotifyBlocks(); err != nil {

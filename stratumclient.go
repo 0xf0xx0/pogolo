@@ -984,12 +984,11 @@ func (client *StratumClient) readTemplateChanRoutine() {
 }
 func (client *StratumClient) createJob(template *JobTemplate) MiningJob {
 	blockHeader := wire.BlockHeader{
-		Version:    template.Header.Version,
-		PrevBlock:  template.Header.PrevBlock,
-		MerkleRoot: template.Header.MerkleRoot,
-		Timestamp:  template.Header.Timestamp,
-		Bits:       template.Header.Bits,
-		Nonce:      template.Header.Nonce,
+		Version:   template.Header.Version,
+		PrevBlock: template.Header.PrevBlock,
+		Timestamp: template.Header.Timestamp,
+		Bits:      template.Header.Bits,
+		Nonce:     template.Header.Nonce,
 	}
 
 	/// copy the coinbase, we don't wanna share it now x3
