@@ -59,6 +59,7 @@ import (
 	"time"
 
 	"git.0xf0xx0.eth.limo/0xf0xx0/pogolo/constants"
+	mining "git.0xf0xx0.eth.limo/0xf0xx0/pogolo/ipc"
 	"git.0xf0xx0.eth.limo/0xf0xx0/stratumv2"
 
 	"git.0xf0xx0.eth.limo/0xf0xx0/oigiki"
@@ -243,6 +244,11 @@ func main() {
 				Sources: cli.EnvVars("POGOLO_BACKEND_ZMQHOST"),
 				Hidden:  true,
 			},
+			&cli.StringFlag{
+				Name:    "BACKEND_IPCHOST",
+				Sources: cli.EnvVars("POGOLO_BACKEND_IPCHOST"),
+				Hidden:  true,
+			},
 		},
 		ExitErrHandler: func(_ context.Context, _ *cli.Command, err error) {
 			globalLogError(err.Error())
@@ -301,6 +307,9 @@ func main() {
 			}
 			if zmq := cmd.String("BACKEND_ZMQHOST"); zmq != "" {
 				conf.ZMQHost = zmq
+			}
+			if ipc := cmd.String("BACKEND_IPCHOST"); ipc != "" {
+				conf.IPCHost = ipc
 			}
 			if host := cmd.String("POGOLO_HOST"); host != "" {
 				conf.Pogolo.Host = host
@@ -678,7 +687,41 @@ func backendRoutine(ctx context.Context) {
 
 	/// block notifications
 	pollDisabled := false /// for submissions
-	if conf.Backend.Websocket {
+	if conf.Backend.IPCHost != "" {
+		addr, err := net.ResolveUnixAddr("unix", conf.Backend.IPCHost)
+		if err != nil {
+			globalLogError(err.Error())
+			return
+		}
+		conn, err := net.DialUnix("unix", nil, addr)
+		if err != nil {
+			globalLogError(err.Error())
+			return
+		}
+		ipc, err := mining.NewClient(conn, ctx)
+		if err != nil {
+			globalLogError(err.Error())
+			return
+		}
+		defer ipc.Release()
+		sticky, err := ipc.GetTip()
+		if err != nil {
+			globalLogError(err.Error())
+			return
+		}
+		globalLog(fmt.Sprintf("%d %s", sticky.Height, sticky.Hash))
+		// for {
+		// 	ipc.WaitTip(float64(time.Duration(conf.JobInterval) * time.Second))
+		// 	tmpl, _ := ipc.GetBlockTemplate()
+		// 	/// ??? submitblock or submitsolution?
+		// 	tmpl.SubmitSolution(nil, func(bt mining.BlockTemplate_submitSolution_Params) error {
+		// 		bt.SetNonce()
+		// 		bt.SetTimestamp()
+		// 		bt.SetVersion()
+		// 		return bt.SetCoinbase()
+		// 	})
+		// }
+	} else if conf.Backend.Websocket {
 		pollDisabled = true
 		/// wait for new blocks to come in
 		if err := backend.NotifyBlocks(); err != nil {
@@ -826,4 +869,9 @@ func backendRoutine(ctx context.Context) {
 		/// this gets shipped to each StratumClient to become a full MiningJob
 		clients.NotifyAll(jobTemplate) /// this might take a while
 	}
+}
+
+// ipc is different enough to need its own :\
+func backendIPCRoutine(ctx context.Context) {
+
 }

@@ -2,3 +2,4 @@
 logs/
 pkgs/arch/
 *.prof
+*.sock
