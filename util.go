@@ -22,7 +22,6 @@ import (
 	"git.0xf0xx0.eth.limo/0xf0xx0/stratumv2"
 	"github.com/btcsuite/btcd/address/v2"
 	"github.com/btcsuite/btcd/blockchain"
-	"github.com/btcsuite/btcd/btcjson"
 	"github.com/btcsuite/btcd/chainhash/v2"
 	"github.com/btcsuite/btcd/txscript/v2"
 	"github.com/btcsuite/btcd/wire/v2"
@@ -178,8 +177,7 @@ func clientIDHash(la, ra string) stratum.ID {
 
 // initial tx, copied and filled by clients
 // sets up everything but the outpoints, which are populated in fillCoinbaseTx
-func createEmptyCoinbase(template *btcjson.GetBlockTemplateResult) (*wire.MsgTx, error) {
-	height := template.Height
+func createEmptyCoinbase(height int64) (*wire.MsgTx, error) {
 	txn := &wire.MsgTx{
 		Version:  wire.TxVersion,
 		TxIn:     make([]*wire.TxIn, 1),     /// only 1 txin for coinbases

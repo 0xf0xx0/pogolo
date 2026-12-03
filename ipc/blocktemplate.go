@@ -15,14 +15,47 @@ type BlockTemplate struct {
 	thread   generated.Thread
 }
 
+// CoinbaseTx contains the coinbase transaction fields set by Bitcoin Core's
+// miner. Clients are expected to add their own outputs and typically expand the
+// scriptSig.
 type CoinbaseTx struct {
-	Version              uint32
-	Sequence             uint32
-	ScriptSigPrefix      []byte
-	Witness              []byte
+	// Version is the transaction version (nVersion).
+	Version uint32
+
+	// Sequence is nSequence for the only coinbase transaction input.
+	Sequence uint32
+
+	// ScriptSigPrefix must be placed at the beginning of the scriptSig. Clients
+	// may append extra data as long as the overall scriptSig is at most 100
+	// bytes, avoiding a bad-cb-length rejection.
+	//
+	// At heights <= 16, the BIP34 height push is only one byte long, so clients
+	// must append at least one additional byte to meet the consensus minimum
+	// scriptSig length of two bytes. The prefix is currently guaranteed to be
+	// less than 8 bytes, but future soft forks could require longer prefixes.
+	ScriptSigPrefix []byte
+
+	// Witness is the first and only witness stack element of the coinbase
+	// input. It is omitted for block templates without witness data.
+	//
+	// This is currently the BIP141 witness reserved value and can be chosen
+	// arbitrarily by the node, but future soft forks may constrain it.
+	Witness []byte
+
+	// BlockRewardRemaining is the block subsidy plus fees, in satoshis, minus
+	// any non-zero required outputs. Currently there are no non-zero required
+	// outputs, so this is the entire block reward.
 	BlockRewardRemaining int64
-	RequiredOutputs      [][]byte
-	LockTime             uint32
+
+	// RequiredOutputs contains serialized outputs that must be included as the
+	// last outputs in the coinbase transaction. Currently this is only the
+	// witness commitment OP_RETURN, but future soft forks or custom mining
+	// patches could add more. The dummy output spending the full reward is
+	// excluded.
+	RequiredOutputs [][]byte
+
+	// LockTime is the transaction lock time (nLockTime).
+	LockTime uint32
 }
 
 // Destroy releases the server-side block template.

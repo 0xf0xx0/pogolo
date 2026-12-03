@@ -1,12 +1,14 @@
 package main
 
 import (
+	"bytes"
 	"encoding/binary"
 	"encoding/hex"
 	"errors"
 	"slices"
 	"time"
 
+	"git.0xf0xx0.eth.limo/0xf0xx0/pogolo/ipc"
 	"git.0xf0xx0.eth.limo/0xf0xx0/stratum"
 	"github.com/btcsuite/btcd/blockchain"
 	"github.com/btcsuite/btcd/btcjson"
@@ -126,8 +128,6 @@ func CreateJobTemplate(template *btcjson.GetBlockTemplateResult) (*JobTemplate, 
 		return nil, err
 	}
 
-	/// txids and wtxids come straight from GBT; only the raw transaction bytes
-	/// are retained, never the decoded transaction object graph
 	txns := make([]*chainhash.Hash, len(template.Transactions)+1)
 	wtxns := make([]*chainhash.Hash, len(template.Transactions)+1)
 	rawSize := 0
@@ -157,7 +157,7 @@ func CreateJobTemplate(template *btcjson.GetBlockTemplateResult) (*JobTemplate, 
 	}
 
 	/// create temp coinbase
-	cb, err := createEmptyCoinbase(template)
+	cb, err := createEmptyCoinbase(template.Height)
 	if err != nil {
 		return nil, err
 	}
@@ -212,6 +212,72 @@ func CreateJobTemplate(template *btcjson.GetBlockTemplateResult) (*JobTemplate, 
 		/// pass min and max time through for share validation
 		MinTime: template.MinTime,
 		MaxTime: template.MaxTime,
+	}
+	return job, nil
+}
+
+func CreateJobTemplateFromIPC(template *ipc.BlockTemplate) (*JobTemplate, error) {
+	header := &wire.BlockHeader{}
+	/// everything is done for us by Core
+	headerBytes, err := template.GetBlockHeader() /// returns a fully populated header
+	if err != nil {
+		return nil, err
+	}
+	coinbaseThings, err := template.GetCoinbaseTx()
+	if err != nil {
+		return nil, err
+	}
+	merklePath, err := template.GetCoinbaseMerklePath()
+	if err != nil {
+		return nil, err
+	}
+	err = header.BtcDecode(bytes.NewBuffer(headerBytes), wire.ProtocolVersion, wire.LatestEncoding)
+	if err != nil {
+		return nil, err
+	}
+	merklePathHash := make([]*chainhash.Hash, len(merklePath))
+	for i := range merklePath {
+		hash := chainhash.Hash(merklePath[i])
+		merklePathHash[i] = &hash
+	}
+
+	/// create temp coinbase
+	cb, err := createEmptyCoinbase(0000000000000000000000000000000000)
+	if err != nil {
+		return nil, err
+	}
+	/// NOTE: witness gets added furst, just cause its *unique*
+	// addWitnessCommitment(cb, wtxns)
+	// coinbaseHash := simdSha256d(serializeCoinbaseTx(cb))
+	// txns[0] = &coinbaseHash
+
+	/// the serialized non-coinbase transactions are immutable; block submission
+	/// only needs to serialize the header and the client-specific coinbase
+	numTxns := uint64(len(template.Transactions) + 1)
+	blockSize := 80 + wire.VarIntSerializeSize(numTxns) + cb.SerializeSize() + len(rawTxns)
+	if blockSize > blockchain.MaxBlockWeight {
+		return nil, errors.New("block too heavy, please reduce blockmaxweight in your node config")
+	}
+
+	/// OR configured activation bits with template from node
+	header.Version |= conf.BIPVersionBits
+	bits := [4]byte{}
+	binary.BigEndian.PutUint32(bits[:], header.Bits)
+	currTemplateID++
+	job := &JobTemplate{
+		ID:           currTemplateID,
+		Header:       *header,
+		CoinbaseTx:   cb,
+		RawTxns:      rawTxns,
+		NumTxns:      numTxns,
+		MerkleBranch: merklePathHash,
+		Bits:         bits,
+		NetworkDiff:  calcNetworkDifficulty(header.Bits),
+		Subsidy:      coinbaseThings.BlockRewardRemaining,
+		Height:       template.Height,
+		/// pass min and max time through for share validation
+		MinTime: 0, /// TODO: are these provided?
+		MaxTime: 0,
 	}
 	return job, nil
 }
