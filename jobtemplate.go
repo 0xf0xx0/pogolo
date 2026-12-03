@@ -13,6 +13,7 @@ import (
 	"github.com/btcsuite/btcd/blockchain"
 	"github.com/btcsuite/btcd/btcjson"
 	"github.com/btcsuite/btcd/chainhash/v2"
+	"github.com/btcsuite/btcd/txscript/v2"
 	"github.com/btcsuite/btcd/wire/v2"
 )
 
@@ -223,15 +224,28 @@ func CreateJobTemplateFromIPC(template *ipc.BlockTemplate) (*JobTemplate, error)
 	if err != nil {
 		return nil, err
 	}
+	blockBytes, err := template.GetBlock() /// returns a fully populated header
+	if err != nil {
+		return nil, err
+	}
+	r := bytes.NewReader(blockBytes[80:])
+
+	// Transaction count includes the coinbase.
+	numTxns, err := wire.ReadVarInt(r, wire.ProtocolVersion)
+	if err != nil {
+		return nil, err
+	}
+	/// get raw txns from block
+	dummy := &wire.MsgTx{}
+	if err := dummy.Deserialize(r); err != nil {
+		return nil, err
+	}
+	rawTxns := blockBytes[len(blockBytes)-r.Len():]
 	coinbaseThings, err := template.GetCoinbaseTx()
 	if err != nil {
 		return nil, err
 	}
 	merklePath, err := template.GetCoinbaseMerklePath()
-	if err != nil {
-		return nil, err
-	}
-	fees, err := template.GetTxFees()
 	if err != nil {
 		return nil, err
 	}
@@ -244,9 +258,29 @@ func CreateJobTemplateFromIPC(template *ipc.BlockTemplate) (*JobTemplate, error)
 		hash := chainhash.Hash(merklePath[i])
 		merklePathHash[i] = &hash
 	}
+	height := int64(0)
+	tokenizer := txscript.MakeScriptTokenizer(0, coinbaseThings.ScriptSigPrefix)
+	if !tokenizer.Next() {
+		return nil, tokenizer.Err()
+	}
+	if txscript.IsSmallInt(tokenizer.Opcode()) {
+		if tokenizer.Opcode() != txscript.OP_0 {
+			height = int64(tokenizer.Opcode() - 0x50)
+		}
+	} else {
+		h := tokenizer.Data()
+		hl := len(h)
+		b := [8]byte{}
+		copy(b[8-hl:], h)
+		/// "The format of the height is 'minimally encoded serialized CScript' --
+		// 	  first byte is number of bytes in the number
+		// 	  (will be 0x03 on main net for the next 150 or so years with 223-1 blocks),
+		// 	  following bytes are little-endian representation of the number (including a sign bit)."
+		height = int64(binary.LittleEndian.Uint64(b[:]))
+	}
 
 	/// create temp coinbase
-	cb, err := createEmptyCoinbase(0000000000000000000000000000000000)
+	cb, err := createEmptyCoinbase(height)
 	if err != nil {
 		return nil, err
 	}
@@ -256,20 +290,17 @@ func CreateJobTemplateFromIPC(template *ipc.BlockTemplate) (*JobTemplate, error)
 		cb.AddTxOut(&wire.TxOut{Value: 0, PkScript: out})
 	}
 
-	/// TODO: can we validate weight?
 	/// the serialized non-coinbase transactions are immutable; block submission
 	/// only needs to serialize the header and the client-specific coinbase
-	numTxns := len(fees)
-	// blockSize := 80 + wire.VarIntSerializeSize(uint64(numTxns+1)) + cb.SerializeSize() + numTxns
-	// if blockSize > blockchain.MaxBlockWeight {
-	// 	return nil, errors.New("block too heavy, please reduce blockmaxweight in your node config")
-	// }
+	blockSize := 80 + wire.VarIntSerializeSize(uint64(numTxns)) + cb.SerializeSize() + len(rawTxns)
+	if blockSize > blockchain.MaxBlockWeight {
+		return nil, errors.New("block too heavy, please reduce blockmaxweight in your node config")
+	}
 
 	/// OR configured activation bits with template from node
 	header.Version |= conf.BIPVersionBits
 	bits := [4]byte{}
 	binary.BigEndian.PutUint32(bits[:], header.Bits)
-	currTemplateID++
 	job := &JobTemplate{
 		ID:           currTemplateID,
 		Header:       *header,
@@ -280,10 +311,11 @@ func CreateJobTemplateFromIPC(template *ipc.BlockTemplate) (*JobTemplate, error)
 		Bits:         bits,
 		NetworkDiff:  calcNetworkDifficulty(header.Bits),
 		Subsidy:      coinbaseThings.BlockRewardRemaining,
-		Height:       template.Height,
+		Height:       height,
 		/// pass min and max time through for share validation
 		MinTime: 0, /// TODO: are these provided?
 		MaxTime: 0,
 	}
+	currTemplateID++
 	return job, nil
 }
