@@ -231,6 +231,10 @@ func CreateJobTemplateFromIPC(template *ipc.BlockTemplate) (*JobTemplate, error)
 	if err != nil {
 		return nil, err
 	}
+	fees, err := template.GetTxFees()
+	if err != nil {
+		return nil, err
+	}
 	err = header.BtcDecode(bytes.NewBuffer(headerBytes), wire.ProtocolVersion, wire.LatestEncoding)
 	if err != nil {
 		return nil, err
@@ -247,17 +251,19 @@ func CreateJobTemplateFromIPC(template *ipc.BlockTemplate) (*JobTemplate, error)
 		return nil, err
 	}
 	/// NOTE: witness gets added furst, just cause its *unique*
-	// addWitnessCommitment(cb, wtxns)
-	// coinbaseHash := simdSha256d(serializeCoinbaseTx(cb))
-	// txns[0] = &coinbaseHash
+	cb.TxOut[0] = &wire.TxOut{Value: 0, PkScript: coinbaseThings.Witness}
+	for _, out := range coinbaseThings.RequiredOutputs {
+		cb.AddTxOut(&wire.TxOut{Value: 0, PkScript: out})
+	}
 
+	/// TODO: can we validate weight?
 	/// the serialized non-coinbase transactions are immutable; block submission
 	/// only needs to serialize the header and the client-specific coinbase
-	numTxns := uint64(len(template.Transactions) + 1)
-	blockSize := 80 + wire.VarIntSerializeSize(numTxns) + cb.SerializeSize() + len(rawTxns)
-	if blockSize > blockchain.MaxBlockWeight {
-		return nil, errors.New("block too heavy, please reduce blockmaxweight in your node config")
-	}
+	numTxns := len(fees)
+	// blockSize := 80 + wire.VarIntSerializeSize(uint64(numTxns+1)) + cb.SerializeSize() + numTxns
+	// if blockSize > blockchain.MaxBlockWeight {
+	// 	return nil, errors.New("block too heavy, please reduce blockmaxweight in your node config")
+	// }
 
 	/// OR configured activation bits with template from node
 	header.Version |= conf.BIPVersionBits
@@ -269,7 +275,7 @@ func CreateJobTemplateFromIPC(template *ipc.BlockTemplate) (*JobTemplate, error)
 		Header:       *header,
 		CoinbaseTx:   cb,
 		RawTxns:      rawTxns,
-		NumTxns:      numTxns,
+		NumTxns:      uint64(numTxns),
 		MerkleBranch: merklePathHash,
 		Bits:         bits,
 		NetworkDiff:  calcNetworkDifficulty(header.Bits),
