@@ -74,14 +74,14 @@ func TestDecodeStratumMessage(t *testing.T) {
 }
 
 func TestCreateEmptyCoinbase(t *testing.T) {
-	_, err := createEmptyCoinbase(MOCK_BLOCK_TEMPLATE)
+	_, err := createEmptyCoinbase(MOCK_BLOCK_TEMPLATE.Height)
 	if err != nil {
 		t.Fatalf("failed to create coinbase: %s", err)
 	}
 
 	tag := conf.Tag
 	conf.Tag = strings.Repeat("wveegwgwgws", 25) /// way too big
-	_, err = createEmptyCoinbase(MOCK_BLOCK_TEMPLATE)
+	_, err = createEmptyCoinbase(MOCK_BLOCK_TEMPLATE.Height)
 	conf.Tag = tag
 	if err != nil {
 		t.Fatalf("failed to fallback to default pool tag: %s", err)
@@ -89,7 +89,7 @@ func TestCreateEmptyCoinbase(t *testing.T) {
 
 	en2 := conf.ExtraNonce2Size
 	conf.ExtraNonce2Size = 255
-	_, err = createEmptyCoinbase(MOCK_BLOCK_TEMPLATE)
+	_, err = createEmptyCoinbase(MOCK_BLOCK_TEMPLATE.Height)
 	conf.ExtraNonce2Size = en2
 	if err != nil {
 		t.Fatalf("failed to fallback to default pool tag: %s", err)
