@@ -40,22 +40,43 @@ type blockRef struct {
 	Hash   chainhash.Hash
 }
 
-// TODO: do we need to return a *BlockTemplate?
-func (c *IpcClient) GetBlockTemplate() (generated.BlockTemplate, error) {
+// GetBlockTemplate constructs a new block template.
+//
+// Template creation waits for the tip to be connected and IBD to complete. If
+// the best header is ahead of the tip, it also waits for the tip to catch up.
+// Bitcoin Core recommends disabling this cooldown on regtest and signets with
+// only one miner because it could stall.
+func (c *IpcClient) GetBlockTemplate() (*BlockTemplate, error) {
 	future, release := c.mining.CreateNewBlock(c.ctx, func(m generated.Mining_createNewBlock_Params) error {
 		if err := setContextThread(m, c.mainThread); err != nil {
 			return err
 		}
+		/// TODO: toggle on regtest?
+		// m.SetCooldown(false)
 		return m.SetOptions(generated.BlockCreateOptions{ /* use default opts, we don't need anything special */ })
 	})
 	defer release()
 	res, err := future.Struct()
 	if err != nil {
-		return generated.BlockTemplate{}, err
+		return nil, err
 	}
-	tmpl := res.Result()
-	return tmpl.AddRef(), nil
+	return &BlockTemplate{
+		template: res.Result().AddRef(),
+		ctx:      c.ctx,
+		thread:   c.mainThread,
+	}, nil
 }
+
+// SubmitBlock processes a fully assembled block.
+//
+// Similar to the submitblock RPC, it accepts a complete block, validates it,
+// and, if accepted as new, processes it into chainstate. Accepted blocks may
+// then be announced to peers through normal validation signals. It returns
+// whether the block was accepted and, on failure, a BIP22 failure reason.
+//
+// Unlike the submitblock RPC, SubmitBlock does not add a missing coinbase
+// witness reserved value. The block must be fully formed, including the
+// coinbase witness when a witness commitment is present.
 func (c *IpcClient) SubmitBlock(block []byte) (bool, string, error) {
 	future, release := c.mining.SubmitBlock(c.ctx, func(m generated.Mining_submitBlock_Params) error {
 		if err := setContextThread(m, c.mainThread); err != nil {
@@ -77,6 +98,8 @@ func (c *IpcClient) SubmitBlock(block []byte) (bool, string, error) {
 	}
 	return res.Result(), reason, nil
 }
+
+// GetTip returns the hash and height of the current chain tip.
 func (c *IpcClient) GetTip() (blockRef, error) {
 	out := blockRef{}
 	future, release := c.mining.GetTip(c.ctx, func(m generated.Mining_getTip_Params) error {
@@ -108,6 +131,8 @@ func (*IpcClient) decodeBlockRef(out *blockRef, ref generated.BlockRef) error {
 	}
 	return nil
 }
+
+// IsIBD reports whether Initial Block Download is still in progress.
 func (c *IpcClient) IsIBD() (bool, error) {
 	future, release := c.mining.IsInitialBlockDownload(c.ctx, func(m generated.Mining_isInitialBlockDownload_Params) error {
 		return setContextThread(m, c.mainThread)
@@ -120,7 +145,12 @@ func (c *IpcClient) IsIBD() (bool, error) {
 	return res.Result(), nil
 }
 
-func (c *IpcClient) WaitTipChanged(currentTip *chainhash.Hash, timeout float64) (blockRef, error) {
+// WaitTipChanged waits for the connected tip to differ from currentTip.
+// During node initialization, it waits until the tip is connected regardless
+// of timeout. The timeout is expressed in milliseconds.
+//
+// It returns the hash and height of the current chain tip after the call.
+func (c *IpcClient) WaitTipChanged(currentTip *chainhash.Hash, timeoutMs float64) (blockRef, error) {
 	out := blockRef{}
 
 	future, release := c.mining.WaitTipChanged(c.ctx, func(m generated.Mining_waitTipChanged_Params) error {
@@ -133,7 +163,7 @@ func (c *IpcClient) WaitTipChanged(currentTip *chainhash.Hash, timeout float64) 
 				return err
 			}
 		}
-		m.SetTimeout(timeout)
+		m.SetTimeout(timeoutMs)
 		return nil
 	})
 	defer release()
