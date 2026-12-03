@@ -59,7 +59,7 @@ import (
 	"time"
 
 	"git.0xf0xx0.eth.limo/0xf0xx0/pogolo/constants"
-	mining "git.0xf0xx0.eth.limo/0xf0xx0/pogolo/ipc"
+	"git.0xf0xx0.eth.limo/0xf0xx0/pogolo/ipc"
 	"git.0xf0xx0.eth.limo/0xf0xx0/stratumv2"
 
 	"git.0xf0xx0.eth.limo/0xf0xx0/oigiki"
@@ -136,6 +136,7 @@ var (
 	/// config stuffs
 	conf               Config
 	backend            *rpcclient.Client
+	backendIPC         *ipc.IpcClient
 	backendChainParams *chaincfg.Params /// used for address decoding and coinbase creation
 	defaultMiningAddr  address.Address
 	logFile            *os.File
@@ -398,6 +399,22 @@ func startup(rootCtx context.Context) error {
 	})
 	if err != nil {
 		return cli.Exit(fmt.Sprintf("failed to connect to backend: %s", err), constants.EXIT_BACKEND)
+	}
+
+	if conf.Backend.IPCHost != "" {
+		addr, err := net.ResolveUnixAddr("unix", conf.Backend.IPCHost)
+		if err != nil {
+			return cli.Exit(fmt.Sprintf("failed to resolve ipc: %s", err), constants.EXIT_BACKEND)
+		}
+		conn, err := net.DialUnix("unix", nil, addr)
+		if err != nil {
+			return cli.Exit(fmt.Sprintf("failed to connect to ipc: %s", err), constants.EXIT_BACKEND)
+		}
+		ipc, err := ipc.NewClient(conn, ctx)
+		if err != nil {
+			return cli.Exit(fmt.Sprintf("failed to connect to ipc: %s", err), constants.EXIT_BACKEND)
+		}
+		defer ipc.Release()
 	}
 
 	chainInfo, err := backend.GetBlockChainInfo()
@@ -698,7 +715,7 @@ func backendRoutine(ctx context.Context) {
 			globalLogError(err.Error())
 			return
 		}
-		ipc, err := mining.NewClient(conn, ctx)
+		ipc, err := ipc.NewClient(conn, ctx)
 		if err != nil {
 			globalLogError(err.Error())
 			return
@@ -869,9 +886,4 @@ func backendRoutine(ctx context.Context) {
 		/// this gets shipped to each StratumClient to become a full MiningJob
 		clients.NotifyAll(jobTemplate) /// this might take a while
 	}
-}
-
-// ipc is different enough to need its own :\
-func backendIPCRoutine(ctx context.Context) {
-
 }

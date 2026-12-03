@@ -3,16 +3,33 @@ package ipc
 import (
 	"context"
 	"testing"
+
+	"git.0xf0xx0.eth.limo/0xf0xx0/pogolo/ipc/generated"
 )
+
+func TestThreadMapMakePool(t *testing.T) {
+	ctx := context.Background()
+	threadMap := generated.ThreadMap_ServerToClient(threadMapServer{})
+	defer threadMap.Release()
+
+	future, release := threadMap.MakePool(ctx, func(p generated.ThreadMap_makePool_Params) error {
+		p.SetCount(2)
+		return nil
+	})
+	defer release()
+	if _, err := future.Struct(); err != nil {
+		t.Fatal(err)
+	}
+}
 
 func TestThreadMapMakeThread(t *testing.T) {
 	for _, name := range []string{"pogolo-main", "pogolo-wait-tip"} {
 		t.Run(name, func(t *testing.T) {
 			ctx := context.Background()
-			threadMap := ThreadMap_ServerToClient(threadMapServer{})
+			threadMap := generated.ThreadMap_ServerToClient(threadMapServer{})
 			defer threadMap.Release()
 
-			future, release := threadMap.MakeThread(ctx, func(p ThreadMap_makeThread_Params) error {
+			future, release := threadMap.MakeThread(ctx, func(p generated.ThreadMap_makeThread_Params) error {
 				return p.SetName(name)
 			})
 			defer release()

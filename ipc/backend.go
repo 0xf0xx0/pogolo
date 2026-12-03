@@ -7,26 +7,27 @@ import (
 
 	"capnproto.org/go/capnp/v3/flowcontrol"
 	"capnproto.org/go/capnp/v3/rpc"
+	"git.0xf0xx0.eth.limo/0xf0xx0/pogolo/ipc/generated"
 	"github.com/btcsuite/btcd/chainhash/v2"
 )
 
 /// TODO: streamline async chatter
 /// TODO: abstraction
 
-type ipcClient struct {
-	rpc           *Rpc
-	mining        *Mining
+type IpcClient struct {
+	rpc           *generated.Rpc
+	mining        *generated.Mining
 	ctx           context.Context
-	mainThread    Thread
-	waitTipThread Thread
+	mainThread    generated.Thread
+	waitTipThread generated.Thread
 	releaseFunc   func()
 }
 
 type ipcContextParams interface {
-	NewContext() (Context, error)
+	NewContext() (generated.Context, error)
 }
 
-func setContextThread(params ipcContextParams, thread Thread) error {
+func setContextThread(params ipcContextParams, thread generated.Thread) error {
 	ipcContext, err := params.NewContext()
 	if err != nil {
 		return err
@@ -40,23 +41,23 @@ type blockRef struct {
 }
 
 // TODO: do we need to return a *BlockTemplate?
-func (c *ipcClient) GetBlockTemplate() (BlockTemplate, error) {
-	future, release := c.mining.CreateNewBlock(c.ctx, func(m Mining_createNewBlock_Params) error {
+func (c *IpcClient) GetBlockTemplate() (generated.BlockTemplate, error) {
+	future, release := c.mining.CreateNewBlock(c.ctx, func(m generated.Mining_createNewBlock_Params) error {
 		if err := setContextThread(m, c.mainThread); err != nil {
 			return err
 		}
-		return m.SetOptions(BlockCreateOptions{ /* use default opts, we don't need anything special */ })
+		return m.SetOptions(generated.BlockCreateOptions{ /* use default opts, we don't need anything special */ })
 	})
 	defer release()
 	res, err := future.Struct()
 	if err != nil {
-		return BlockTemplate{}, err
+		return generated.BlockTemplate{}, err
 	}
 	tmpl := res.Result()
 	return tmpl.AddRef(), nil
 }
-func (c *ipcClient) SubmitBlock(block []byte) (bool, string, error) {
-	future, release := c.mining.SubmitBlock(c.ctx, func(m Mining_submitBlock_Params) error {
+func (c *IpcClient) SubmitBlock(block []byte) (bool, string, error) {
+	future, release := c.mining.SubmitBlock(c.ctx, func(m generated.Mining_submitBlock_Params) error {
 		if err := setContextThread(m, c.mainThread); err != nil {
 			return err
 		}
@@ -76,9 +77,9 @@ func (c *ipcClient) SubmitBlock(block []byte) (bool, string, error) {
 	}
 	return res.Result(), reason, nil
 }
-func (c *ipcClient) GetTip() (blockRef, error) {
+func (c *IpcClient) GetTip() (blockRef, error) {
 	out := blockRef{}
-	future, release := c.mining.GetTip(c.ctx, func(m Mining_getTip_Params) error {
+	future, release := c.mining.GetTip(c.ctx, func(m generated.Mining_getTip_Params) error {
 		return setContextThread(m, c.mainThread)
 	})
 	defer release()
@@ -96,7 +97,7 @@ func (c *ipcClient) GetTip() (blockRef, error) {
 	return out, nil
 }
 
-func (*ipcClient) decodeBlockRef(out *blockRef, ref BlockRef) error {
+func (*IpcClient) decodeBlockRef(out *blockRef, ref generated.BlockRef) error {
 	out.Height = uint64(ref.Height())
 	if ref.HasHash() {
 		hashy, err := ref.Hash()
@@ -107,8 +108,8 @@ func (*ipcClient) decodeBlockRef(out *blockRef, ref BlockRef) error {
 	}
 	return nil
 }
-func (c *ipcClient) IsIBD() (bool, error) {
-	future, release := c.mining.IsInitialBlockDownload(c.ctx, func(m Mining_isInitialBlockDownload_Params) error {
+func (c *IpcClient) IsIBD() (bool, error) {
+	future, release := c.mining.IsInitialBlockDownload(c.ctx, func(m generated.Mining_isInitialBlockDownload_Params) error {
 		return setContextThread(m, c.mainThread)
 	})
 	defer release()
@@ -119,10 +120,10 @@ func (c *ipcClient) IsIBD() (bool, error) {
 	return res.Result(), nil
 }
 
-func (c *ipcClient) WaitTipChanged(currentTip *chainhash.Hash, timeout float64) (blockRef, error) {
+func (c *IpcClient) WaitTipChanged(currentTip *chainhash.Hash, timeout float64) (blockRef, error) {
 	out := blockRef{}
 
-	future, release := c.mining.WaitTipChanged(c.ctx, func(m Mining_waitTipChanged_Params) error {
+	future, release := c.mining.WaitTipChanged(c.ctx, func(m generated.Mining_waitTipChanged_Params) error {
 		if err := setContextThread(m, c.waitTipThread); err != nil {
 			return err
 		}
@@ -150,19 +151,19 @@ func (c *ipcClient) WaitTipChanged(currentTip *chainhash.Hash, timeout float64) 
 	return out, nil
 }
 
-func (c *ipcClient) Release() {
+func (c *IpcClient) Release() {
 	c.releaseFunc()
 }
 
-func NewClient(conn net.Conn, ctx context.Context) (*ipcClient, error) {
+func NewClient(conn net.Conn, ctx context.Context) (*IpcClient, error) {
 	stream := rpc.NewStreamTransport(conn)
 	rpcConn := rpc.NewConn(stream, &rpc.Options{
 		BaseContext: func() context.Context {
 			return ctx
 		},
 	})
-	initClient := Init(rpcConn.Bootstrap(ctx))
-	localMap := ThreadMap_ServerToClient(threadMapServer{})
+	initClient := generated.Init(rpcConn.Bootstrap(ctx))
+	localMap := generated.ThreadMap_ServerToClient(threadMapServer{})
 
 	releases := []func(){
 		func() { _ = rpcConn.Close() },
@@ -181,7 +182,7 @@ func NewClient(conn net.Conn, ctx context.Context) (*ipcClient, error) {
 		}
 	}()
 
-	constructFuture, constructRelease := initClient.Construct(ctx, func(i Init_construct_Params) error {
+	constructFuture, constructRelease := initClient.Construct(ctx, func(i generated.Init_construct_Params) error {
 		return i.SetThreadMap(localMap.AddRef())
 	})
 	releases = append(releases, constructRelease)
@@ -195,7 +196,7 @@ func NewClient(conn net.Conn, ctx context.Context) (*ipcClient, error) {
 	remoteMap := constructResult.ThreadMap().AddRef()
 	releases = append(releases, remoteMap.Release)
 
-	mainFuture, mainRelease := remoteMap.MakeThread(ctx, func(p ThreadMap_makeThread_Params) error {
+	mainFuture, mainRelease := remoteMap.MakeThread(ctx, func(p generated.ThreadMap_makeThread_Params) error {
 		return p.SetName("pogolo-main")
 	})
 	releases = append(releases, mainRelease)
@@ -209,7 +210,7 @@ func NewClient(conn net.Conn, ctx context.Context) (*ipcClient, error) {
 	mainThread := mainResult.Result().AddRef()
 	releases = append(releases, mainThread.Release)
 
-	waitTipFuture, waitTipRelease := remoteMap.MakeThread(ctx, func(p ThreadMap_makeThread_Params) error {
+	waitTipFuture, waitTipRelease := remoteMap.MakeThread(ctx, func(p generated.ThreadMap_makeThread_Params) error {
 		return p.SetName("pogolo-wait-tip")
 	})
 	releases = append(releases, waitTipRelease)
@@ -223,7 +224,7 @@ func NewClient(conn net.Conn, ctx context.Context) (*ipcClient, error) {
 	waitTipThread := waitTipResult.Result().AddRef()
 	releases = append(releases, waitTipThread.Release)
 
-	miningFuture, miningRelease := initClient.MakeMining(ctx, func(i Init_makeMining_Params) error {
+	miningFuture, miningRelease := initClient.MakeMining(ctx, func(i generated.Init_makeMining_Params) error {
 		return setContextThread(i, mainThread)
 	})
 	releases = append(releases, miningRelease)
@@ -238,7 +239,7 @@ func NewClient(conn net.Conn, ctx context.Context) (*ipcClient, error) {
 	releases = append(releases, miningResult.Release)
 	miningResult.SetFlowLimiter(flowcontrol.NewFixedLimiter(1 << 16))
 
-	client := &ipcClient{
+	client := &IpcClient{
 		mining:        &miningResult,
 		ctx:           ctx,
 		mainThread:    mainThread,
