@@ -1336,11 +1336,12 @@ func (client *StratumClient) batchSv2SubmissionsRoutine(ctx context.Context) {
 			elapsed := time.Since(startTime)
 			if elapsed >= remainingWindow {
 				remainingWindow = 0
+				timer.Reset(remainingWindow)
 				continue
 			}
 
-			bump := maxWindow * time.Second / (elapsed + time.Second)
-			remainingWindow = max(0, min(remainingWindow-elapsed+bump, maxWindow))
+			remainingWindow -= elapsed
+			remainingWindow = min((remainingWindow+elapsed/2)-1, maxWindow)
 			timer.Reset(remainingWindow)
 		}
 	}
