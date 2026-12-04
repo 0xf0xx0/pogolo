@@ -224,10 +224,11 @@ func CreateJobTemplateFromIPC(template *ipc.BlockTemplate) (*JobTemplate, error)
 	if err != nil {
 		return nil, err
 	}
-	blockBytes, err := template.GetBlock() /// returns a fully populated header
+	blockBytes, err := template.GetBlock() /// returns a fully populated block
 	if err != nil {
 		return nil, err
 	}
+	/// we just want the transactions, minus the dummy coinbase
 	r := bytes.NewReader(blockBytes[80:])
 
 	// Transaction count includes the coinbase.
@@ -258,6 +259,7 @@ func CreateJobTemplateFromIPC(template *ipc.BlockTemplate) (*JobTemplate, error)
 		hash := chainhash.Hash(merklePath[i])
 		merklePathHash[i] = &hash
 	}
+	/// read bip-34 push to recover height
 	height := int64(0)
 	tokenizer := txscript.MakeScriptTokenizer(0, coinbaseThings.ScriptSigPrefix)
 	if !tokenizer.Next() {
