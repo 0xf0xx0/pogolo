@@ -58,6 +58,7 @@ import (
 	"syscall"
 	"time"
 
+	"capnproto.org/go/capnp/v3/exc"
 	"git.0xf0xx0.eth.limo/0xf0xx0/pogolo/constants"
 	"git.0xf0xx0.eth.limo/0xf0xx0/pogolo/ipc"
 	"git.0xf0xx0.eth.limo/0xf0xx0/stratumv2"
@@ -938,6 +939,9 @@ func backendRoutineIPC(ctx context.Context) {
 		}
 		tip, err := ipcBackend.WaitTipChanged(prevTip, jobInterval)
 		if err != nil {
+			if exc.IsType(err, exc.Disconnected) {
+				/// TODO: some sort of reconnect logic depending on the rpc status
+			}
 			globalLogError(fmt.Sprintf("error waiting for next job: %s", err.Error()))
 			time.Sleep(time.Millisecond * time.Duration(conf.PollInterval))
 			continue

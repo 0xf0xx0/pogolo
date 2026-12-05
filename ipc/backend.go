@@ -220,6 +220,20 @@ func (c *IpcClient) WaitTipChanged(currentTip *chainhash.Hash, timeoutMs float64
 	return out, nil
 }
 
+// Reconnect replaces the current session with a session over conn. Existing
+// templates and in-flight calls belong to the old session and fail when it is
+// released. Callers must serialize Reconnect with calls on the client.
+func (c *IpcClient) Reconnect(conn net.Conn) error {
+	replacement, err := NewClient(conn, c.ctx)
+	if err != nil {
+		return err
+	}
+	oldRelease := c.releaseFunc
+	*c = *replacement
+	oldRelease()
+	return nil
+}
+
 func (c *IpcClient) Release() {
 	c.releaseFunc()
 }
