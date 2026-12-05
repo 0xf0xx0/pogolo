@@ -254,10 +254,12 @@ func CreateJobTemplateFromIPC(template *ipc.BlockTemplate) (*JobTemplate, error)
 	if err != nil {
 		return nil, err
 	}
+	merkleTree := make([]*chainhash.Hash, len(merklePath)+1)
 	merklePathHash := make([]*chainhash.Hash, len(merklePath))
 	for i := range merklePath {
 		hash := chainhash.Hash(merklePath[i])
 		merklePathHash[i] = &hash
+		merkleTree[i+1] = &hash
 	}
 	/// read bip-34 push to recover height
 	height := int64(0)
@@ -291,16 +293,27 @@ func CreateJobTemplateFromIPC(template *ipc.BlockTemplate) (*JobTemplate, error)
 	for _, out := range coinbaseThings.RequiredOutputs {
 		cb.AddTxOut(&wire.TxOut{Value: 0, PkScript: out})
 	}
+	cbBytes := serializeCoinbaseTx(cb)
+	cbHash := simdSha256d(cbBytes)
+	merkleTree[0] = &cbHash
 
-	/// the serialized non-coinbase transactions are immutable; block submission
-	/// only needs to serialize the header and the client-specific coinbase
-	blockSize := 80 + wire.VarIntSerializeSize(uint64(numTxns)) + cb.SerializeSize() + len(rawTxns)
-	if blockSize > blockchain.MaxBlockWeight {
-		return nil, errors.New("block too heavy, please reduce blockmaxweight in your node config")
+	/// this is ugly and stupid
+	testBlock := append(make([]byte, 0, len(blockBytes)), blockBytes[:80]...)
+	testBlock = append(testBlock, cbBytes...)
+	testBlock = append(testBlock, rawTxns...)
+
+	valid, reason, err := backendIPC.CheckBlock(testBlock)
+	if err != nil {
+		return nil, err
+	}
+	if !valid {
+		return nil, errors.New(reason)
 	}
 
 	/// OR configured activation bits with template from node
 	header.Version |= conf.BIPVersionBits
+	/// calc merkle
+	header.MerkleRoot = merkleRootFromBranches(merkleTree)
 	bits := [4]byte{}
 	binary.BigEndian.PutUint32(bits[:], header.Bits)
 	job := &JobTemplate{

@@ -67,6 +67,7 @@ import (
 	"github.com/btcsuite/btcd/btcjson"
 	"github.com/btcsuite/btcd/btcutil/v2"
 	"github.com/btcsuite/btcd/chaincfg/v2"
+	"github.com/btcsuite/btcd/chainhash/v2"
 	"github.com/btcsuite/btcd/rpcclient"
 	"github.com/btcsuite/btcd/wire/v2"
 	"github.com/pelletier/go-toml/v2"
@@ -705,22 +706,6 @@ func backendRoutine(ctx context.Context) {
 
 	/// block notifications
 	pollDisabled := false /// for submissions
-	// if conf.Backend.IPCHost != "" {
-	// 	var prevTip *chainhash.Hash
-	// 	for {
-	// 		tip, _ := backendIPC.WaitTipChanged(prevTip, float64(time.Duration(conf.JobInterval)*time.Second*1000))
-	// 		prevTip = &tip.Hash
-	// 		tmpl, _ := backendIPC.GetBlockTemplate()
-	// 		tmpl.GetCoinbaseMerklePath()
-	// 		// 	/// ??? submitblock or submitsolution?
-	// 		// 	tmpl.SubmitSolution(nil, func(bt mining.BlockTemplate_submitSolution_Params) error {
-	// 		// 		bt.SetNonce()
-	// 		// 		bt.SetTimestamp()
-	// 		// 		bt.SetVersion()
-	// 		// 		return bt.SetCoinbase()
-	// 		// 	})
-	// 	}
-	// } else
 	if conf.Backend.Websocket {
 		pollDisabled = true
 		/// wait for new blocks to come in
@@ -868,5 +853,120 @@ func backendRoutine(ctx context.Context) {
 		globalLog(fmt.Sprintf("==//==<the dig is mining on job {blue}%#x{/blue}!>==//==\n\ttxns: {blue}%d", currTemplate.ID, len(template.Transactions)))
 		/// this gets shipped to each StratumClient to become a full MiningJob
 		clients.NotifyAll(jobTemplate) /// this might take a while
+	}
+}
+
+func backendRoutineIPC(ctx context.Context) {
+	var prevTip *chainhash.Hash /// waittipchanged returns immediately on nil
+	/// use that to trigger the furst job
+	jobInterval := float64(time.Duration(conf.JobInterval) * time.Second / time.Millisecond)
+
+	/// block submissions
+	go func() {
+		for {
+			/// furst come furst serve
+			select {
+			case <-ctx.Done():
+				{
+					return
+				}
+			case submission := <-submissionChan:
+				{
+					/// the non-coinbase transactions were serialized when the
+					/// template was built; only the header and coinbase are new
+					blockBytes := serializeSubmissionBlock(submission)
+					success, reason, err := backendIPC.SubmitBlock(blockBytes)
+					if err != nil {
+						globalLogError(fmt.Sprintf("error from backend while submitting block: %s", err))
+						continue
+					}
+					/// submitblock returns null on success and a rejection string otherwise
+					if !success {
+						globalLogError(fmt.Sprintf("block rejected by backend: %s", reason))
+						continue
+					}
+
+					/// do vanity things
+					client, ok := clients.Get(submission.ClientID)
+					if !ok {
+						/// ???
+						/// fake info so its still stored
+						client = &StratumClient{
+							ID:       submission.ClientID,
+							Nickname: "[disconnected]",
+						}
+					}
+					shareHash := submission.Header.BlockHash()
+					shareDiff := calcDifficulty(shareHash)
+					solved := solvedBlock{
+						Gopher:      client.Name(),
+						Hash:        shareHash,
+						Diff:        shareDiff,
+						Height:      uint64(submission.Height),
+						Nonce:       submission.Header.Nonce,
+						Extranonce2: hex.EncodeToString(submission.Share.Extranonce2),
+						Version:     submission.Header.Version,
+						Timestamp:   uint64(submission.Header.Timestamp.Unix()),
+					}
+					foundBlocks = append(foundBlocks, solved)
+					globalLog(fmt.Sprintf(
+						"{bold}{green}=={yellow}[!]{/yellow}==<BL00K FOUND>=={yellow}[!]{/yellow}==<BL00K FOUND>=={yellow}[!]{/yellow}==<BL00K FOUND>=={yellow}[!]{/yellow}=={/bold}\n{/green}gopher: {green}%s{/green}\nhash: {green}%s{/green}\ndifficulty: {green}%s{/green}\nnonce: {green}%08x{/green}\nextranonce: {blue}%s{green}%x",
+						client.Name(),
+						shareHash,
+						formatDifficulty(shareDiff),
+						submission.Share.Nonce,
+						client.ID,
+						submission.Share.Extranonce2,
+					))
+					// log(fmt.Sprintf("%d %d", seeda, seedb))
+				}
+			}
+		}
+	}()
+
+	for {
+		/// we dont need anything else! wheeeeee
+		select {
+		case <-ctx.Done():
+			{
+				return
+			}
+		default:
+		}
+		tip, err := backendIPC.WaitTipChanged(prevTip, jobInterval)
+		if err != nil {
+			globalLogError(fmt.Sprintf("error waiting for next job: %s", err.Error()))
+			return
+		}
+		prevTip = &tip.Hash
+		tmpl, err := backendIPC.GetBlockTemplate()
+		if err != nil {
+			globalLogError(fmt.Sprintf("error fetching job template: %s", err.Error()))
+			return
+		}
+		jobTemplate, err := CreateJobTemplateFromIPC(tmpl)
+		if err != nil {
+			globalLogError(fmt.Sprintf("error making job template: %s", err.Error()))
+			continue
+		}
+		/// manual inlining
+		currTemplateLock.Lock()
+		if currTemplate != nil && jobTemplate.Height > currTemplate.Height {
+			globalLog(fmt.Sprintf("==//==<there are now {blue}%d{/blue} bl00ks in the chain!>==//==", currTemplate.Height))
+		}
+		currTemplate = jobTemplate
+		currTemplateLock.Unlock()
+
+		globalLog(fmt.Sprintf("==//==<the dig is mining on job {blue}%#x{/blue}!>==//==\n\ttxns: {blue}%d", currTemplate.ID, jobTemplate.NumTxns-1))
+		/// this gets shipped to each StratumClient to become a full MiningJob
+		clients.NotifyAll(jobTemplate)
+
+		// 	/// ??? submitblock or submitsolution?
+		// 	tmpl.SubmitSolution(nil, func(bt mining.BlockTemplate_submitSolution_Params) error {
+		// 		bt.SetNonce()
+		// 		bt.SetTimestamp()
+		// 		bt.SetVersion()
+		// 		return bt.SetCoinbase()
+		// 	})
 	}
 }
