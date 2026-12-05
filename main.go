@@ -965,5 +965,6 @@ func backendRoutineIPC(ctx context.Context) {
 
 		globalLog(fmt.Sprintf("==//==<the dig is mining on job {blue}%#x{/blue}!>==//==\n\ttxns: {blue}%d", currTemplate.ID, jobTemplate.NumTxns-1))
 		clients.NotifyAll(jobTemplate)
+		tmpl.Release()
 	}
 }
