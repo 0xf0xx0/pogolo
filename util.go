@@ -617,3 +617,15 @@ func sniffProtocol(conn net.Conn) (isSv1 bool, prefix []byte) {
 	}
 	return true, buf[:n]
 }
+
+func dialUnix(sock string) (*net.UnixConn, error) {
+	addr, err := net.ResolveUnixAddr("unix", sock)
+	if err != nil {
+		return nil, err
+	}
+	conn, err := net.DialUnix("unix", nil, addr)
+	if err != nil {
+		return nil, err
+	}
+	return conn, nil
+}

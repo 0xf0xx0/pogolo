@@ -313,6 +313,7 @@ func CreateJobTemplateFromIPC(template *ipc.BlockTemplate) (*JobTemplate, error)
 	header.Version |= conf.BIPVersionBits
 	bits := [4]byte{}
 	binary.BigEndian.PutUint32(bits[:], header.Bits)
+	currTemplateID++
 	job := &JobTemplate{
 		ID:           currTemplateID,
 		Header:       *header,
@@ -328,6 +329,5 @@ func CreateJobTemplateFromIPC(template *ipc.BlockTemplate) (*JobTemplate, error)
 		MinTime: 0, /// TODO: are these provided?
 		MaxTime: 0,
 	}
-	currTemplateID++
 	return job, nil
 }

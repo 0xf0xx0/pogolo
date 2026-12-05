@@ -368,7 +368,7 @@ func startup(rootCtx context.Context) error {
 
 	/// ditto for context, to kill clients cleanly
 	ctx, cancel := context.WithCancel(rootCtx)
-	defer cancel()
+	// defer cancel()
 
 	/// init backend
 	backendConnConf := &rpcclient.ConnConfig{
@@ -563,6 +563,7 @@ func startup(rootCtx context.Context) error {
 	<-sigs
 
 	globalLog("\n{yellow}stopping")
+	cancel() /// kill everything before backend
 	/// ws shutdown handler
 	if conf.Backend.Websocket {
 		globalLog("closing websocket")
@@ -570,18 +571,6 @@ func startup(rootCtx context.Context) error {
 		backend.WaitForShutdown()
 	}
 	return nil
-}
-
-func dialUnix(sock string) (*net.UnixConn, error) {
-	addr, err := net.ResolveUnixAddr("unix", sock)
-	if err != nil {
-		return nil, err
-	}
-	conn, err := net.DialUnix("unix", nil, addr)
-	if err != nil {
-		return nil, err
-	}
-	return conn, nil
 }
 
 func spawnListenerRoutine(ctx context.Context, addr string, wg *sync.WaitGroup, conns chan<- net.Conn) error {
@@ -977,7 +966,12 @@ func backendRoutineIPC(ctx context.Context) {
 					time.Sleep(time.Millisecond * time.Duration(conf.PollInterval))
 				}
 			} else {
-				globalLogError(fmt.Sprintf("error waiting for next job: %s", err.Error()))
+				e, ok := err.(*exc.Exception)
+				/// im killing myself
+				if ok && e.Type == exc.Failed && e.Cause.Error() == "mining.capnp:Mining.waitTipChanged: context canceled" {
+					return
+				}
+				globalLogError(fmt.Sprintf("error waiting for next job: %s", err))
 				time.Sleep(time.Millisecond * time.Duration(conf.PollInterval))
 			}
 			continue
