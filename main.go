@@ -77,7 +77,7 @@ import (
 // name and version
 const (
 	NAME    = "pogolo"
-	VERSION = "1.1.8"
+	VERSION = "1.8.0"
 )
 
 var (
