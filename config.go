@@ -26,7 +26,7 @@ type Backend struct {
 	Host         string `toml:"host" comment:"RPC host:port, overridden by POGOLO_BACKEND_HOST"`
 	Cookie       string `toml:"cookie,commented" comment:"RPC cookie path, relative is supported (takes precedence over rpcauth)"`
 	Rpcauth      string `toml:"rpcauth,commented" comment:"RPC user:pass (ignored if cookie is set)\noverridden by POGOLO_BACKEND_RPCAUTH"`
-	IPCHost      string `toml:"ipc_host,commented" comment:"IPC unix socket path to use"`
+	IPCHost      string `toml:"ipc_host,commented" comment:"[experimental] IPC unix socket path to use"`
 	ZMQHost      string `toml:"zmq_host,commented" comment:"ZMQ endpoint to subscribe to 'hashblock' events\noverridden by POGOLO_BACKEND_ZMQHOST"`
 	Websocket    bool   `toml:"websocket,commented" comment:"whether to use the btcd websocket interface"`
 	PollInterval uint32 `toml:"poll_interval" comment:"how quickly to poll for block updates, in milliseconds\nignored if using websocket, and used for the connection retry interval with zmq"`
