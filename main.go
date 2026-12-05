@@ -403,13 +403,9 @@ func startup(rootCtx context.Context) error {
 		return cli.Exit(fmt.Sprintf("failed to connect to rpc: %s", err), constants.EXIT_BACKEND)
 	}
 	if conf.Backend.IPCHost != "" {
-		addr, err := net.ResolveUnixAddr("unix", conf.Backend.IPCHost)
+		conn, err := dialUnix(conf.Backend.IPCHost)
 		if err != nil {
 			return cli.Exit(fmt.Sprintf("failed to resolve ipc: %s", err), constants.EXIT_BACKEND)
-		}
-		conn, err := net.DialUnix("unix", nil, addr)
-		if err != nil {
-			return cli.Exit(fmt.Sprintf("failed to connect to ipc: %s", err), constants.EXIT_BACKEND)
 		}
 		ipc, err := ipc.NewClient(conn, ctx)
 		if err != nil {
@@ -574,6 +570,18 @@ func startup(rootCtx context.Context) error {
 		backend.WaitForShutdown()
 	}
 	return nil
+}
+
+func dialUnix(sock string) (*net.UnixConn, error) {
+	addr, err := net.ResolveUnixAddr("unix", sock)
+	if err != nil {
+		return nil, err
+	}
+	conn, err := net.DialUnix("unix", nil, addr)
+	if err != nil {
+		return nil, err
+	}
+	return conn, nil
 }
 
 func spawnListenerRoutine(ctx context.Context, addr string, wg *sync.WaitGroup, conns chan<- net.Conn) error {
@@ -940,10 +948,38 @@ func backendRoutineIPC(ctx context.Context) {
 		tip, err := ipcBackend.WaitTipChanged(prevTip, jobInterval)
 		if err != nil {
 			if exc.IsType(err, exc.Disconnected) {
-				/// TODO: some sort of reconnect logic depending on the rpc status
+				for {
+					select {
+					case <-ctx.Done():
+						{
+							return
+						}
+					default:
+					}
+					_, err = backend.GetBlockCount()
+					if err == nil {
+						conn, err := dialUnix(conf.Backend.IPCHost)
+						if err != nil {
+							globalLogError(fmt.Sprintf("tried to reconnect to ipc, but got error: %s\nyou are now dead in the water!", err))
+							os.Exit(constants.EXIT_BACKEND)
+							return
+						}
+						err = ipcBackend.Reconnect(conn)
+						if err != nil {
+							globalLogError(fmt.Sprintf("tried to reconnect to ipc, but got error: %s\nyou are now dead in the water!", err))
+							os.Exit(constants.EXIT_BACKEND)
+							return
+						}
+						globalLogError("{green}reconnected to ipc")
+						break
+					}
+					globalLogError("ipc disconnected, waiting for backend...")
+					time.Sleep(time.Millisecond * time.Duration(conf.PollInterval))
+				}
+			} else {
+				globalLogError(fmt.Sprintf("error waiting for next job: %s", err.Error()))
+				time.Sleep(time.Millisecond * time.Duration(conf.PollInterval))
 			}
-			globalLogError(fmt.Sprintf("error waiting for next job: %s", err.Error()))
-			time.Sleep(time.Millisecond * time.Duration(conf.PollInterval))
 			continue
 		}
 		prevTip = &tip.Hash
