@@ -254,12 +254,10 @@ func CreateJobTemplateFromIPC(template *ipc.BlockTemplate) (*JobTemplate, error)
 	if err != nil {
 		return nil, err
 	}
-	merkleTree := make([]*chainhash.Hash, len(merklePath)+1)
 	merklePathHash := make([]*chainhash.Hash, len(merklePath))
 	for i := range merklePath {
 		hash := chainhash.Hash(merklePath[i])
 		merklePathHash[i] = &hash
-		merkleTree[i+1] = &hash
 	}
 	/// read bip-34 push to recover height
 	height := int64(0)
@@ -272,14 +270,12 @@ func CreateJobTemplateFromIPC(template *ipc.BlockTemplate) (*JobTemplate, error)
 			height = int64(tokenizer.Opcode() - 0x50)
 		}
 	} else {
-		h := tokenizer.Data()
-		hl := len(h)
-		b := [8]byte{}
-		copy(b[8-hl:], h)
 		/// "The format of the height is 'minimally encoded serialized CScript' --
 		// 	  first byte is number of bytes in the number
 		// 	  (will be 0x03 on main net for the next 150 or so years with 223-1 blocks),
 		// 	  following bytes are little-endian representation of the number (including a sign bit)."
+		b := [8]byte{}
+		copy(b[0:], tokenizer.Data())
 		height = int64(binary.LittleEndian.Uint64(b[:]))
 	}
 
@@ -294,15 +290,18 @@ func CreateJobTemplateFromIPC(template *ipc.BlockTemplate) (*JobTemplate, error)
 		cb.AddTxOut(&wire.TxOut{Value: 0, PkScript: out})
 	}
 	cbBytes := serializeCoinbaseTx(cb)
-	cbHash := simdSha256d(cbBytes)
-	merkleTree[0] = &cbHash
 
 	/// this is ugly and stupid
+	numTxnsBuf := bytes.NewBuffer(make([]byte, 0, wire.VarIntSerializeSize(numTxns)))
+	if err := wire.WriteVarInt(numTxnsBuf, wire.ProtocolVersion, numTxns); err != nil {
+		return nil, err
+	}
 	testBlock := append(make([]byte, 0, len(blockBytes)), blockBytes[:80]...)
+	testBlock = append(testBlock, numTxnsBuf.Bytes()...)
 	testBlock = append(testBlock, cbBytes...)
 	testBlock = append(testBlock, rawTxns...)
 
-	valid, reason, err := backendIPC.CheckBlock(testBlock)
+	valid, reason, err := ipcBackend.CheckBlock(testBlock)
 	if err != nil {
 		return nil, err
 	}
@@ -312,8 +311,6 @@ func CreateJobTemplateFromIPC(template *ipc.BlockTemplate) (*JobTemplate, error)
 
 	/// OR configured activation bits with template from node
 	header.Version |= conf.BIPVersionBits
-	/// calc merkle
-	header.MerkleRoot = merkleRootFromBranches(merkleTree)
 	bits := [4]byte{}
 	binary.BigEndian.PutUint32(bits[:], header.Bits)
 	job := &JobTemplate{

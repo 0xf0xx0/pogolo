@@ -137,7 +137,7 @@ var (
 	/// config stuffs
 	conf               Config
 	backend            *rpcclient.Client
-	backendIPC         *ipc.IpcClient
+	ipcBackend         *ipc.IpcClient
 	backendChainParams *chaincfg.Params /// used for address decoding and coinbase creation
 	defaultMiningAddr  address.Address
 	logFile            *os.File
@@ -147,9 +147,9 @@ var (
 	currTemplate     *JobTemplate
 	currTemplateID   uint64
 	currTemplateLock sync.RWMutex
-	submissionChan   = make(chan blockSubmission, 3) /// global cause it gets passed around :\
+	submissionChan   = make(chan blockSubmission, 5) /// global cause it gets passed around :\
 	triggerGBT       = make(chan struct{}, 1)        /// ditto cause of websocket
-	foundBlocks      = make([]solvedBlock, 0, 3)     /// not gonna bother mutexing this unless it becomes an issue
+	foundBlocks      = make([]solvedBlock, 0, 5)     /// not gonna bother mutexing this unless it becomes an issue
 	serverStartTime  time.Time
 
 	/// sv2
@@ -399,9 +399,8 @@ func startup(rootCtx context.Context) error {
 		/// only needed for the backend.NotifyBlocks() call later
 	})
 	if err != nil {
-		return cli.Exit(fmt.Sprintf("failed to connect to backend: %s", err), constants.EXIT_BACKEND)
+		return cli.Exit(fmt.Sprintf("failed to connect to rpc: %s", err), constants.EXIT_BACKEND)
 	}
-
 	if conf.Backend.IPCHost != "" {
 		addr, err := net.ResolveUnixAddr("unix", conf.Backend.IPCHost)
 		if err != nil {
@@ -413,9 +412,10 @@ func startup(rootCtx context.Context) error {
 		}
 		ipc, err := ipc.NewClient(conn, ctx)
 		if err != nil {
-			return cli.Exit(fmt.Sprintf("failed to connect to ipc: %s", err), constants.EXIT_BACKEND)
+			return cli.Exit(fmt.Sprintf("failed to get ipc client: %s", err), constants.EXIT_BACKEND)
 		}
-		backendIPC = ipc
+		ipcBackend = ipc
+		globalLog("{green}connected to ipc")
 		defer ipc.Release()
 	}
 
@@ -496,14 +496,20 @@ func startup(rootCtx context.Context) error {
 		return err
 	}
 
-	conns := make(chan net.Conn, 5)
+	conns := make(chan net.Conn, 50)
 
 	/// init
 	clients.Init()
 	initAPI()
 
 	/// start backend and connection routines before listening
-	wg.Go(func() { backendRoutine(ctx) })
+	wg.Go(func() {
+		if ipcBackend != nil {
+			backendRoutineIPC(ctx)
+		} else {
+			backendRoutine(ctx)
+		}
+	})
 	wg.Go(func() { connectionRoutine(conns, ctx) })
 
 	/// start listening on configured interface or ip
@@ -872,15 +878,12 @@ func backendRoutineIPC(ctx context.Context) {
 				}
 			case submission := <-submissionChan:
 				{
-					/// the non-coinbase transactions were serialized when the
-					/// template was built; only the header and coinbase are new
-					blockBytes := serializeSubmissionBlock(submission)
-					success, reason, err := backendIPC.SubmitBlock(blockBytes)
+					success, reason, err := ipcBackend.SubmitBlock(serializeSubmissionBlock(submission))
 					if err != nil {
 						globalLogError(fmt.Sprintf("error from backend while submitting block: %s", err))
 						continue
 					}
-					/// submitblock returns null on success and a rejection string otherwise
+					/// submitblock returns true on success and a rejection string otherwise
 					if !success {
 						globalLogError(fmt.Sprintf("block rejected by backend: %s", reason))
 						continue
@@ -933,20 +936,23 @@ func backendRoutineIPC(ctx context.Context) {
 			}
 		default:
 		}
-		tip, err := backendIPC.WaitTipChanged(prevTip, jobInterval)
+		tip, err := ipcBackend.WaitTipChanged(prevTip, jobInterval)
 		if err != nil {
 			globalLogError(fmt.Sprintf("error waiting for next job: %s", err.Error()))
-			return
+			time.Sleep(time.Millisecond * time.Duration(conf.PollInterval))
+			continue
 		}
 		prevTip = &tip.Hash
-		tmpl, err := backendIPC.GetBlockTemplate()
+		tmpl, err := ipcBackend.GetBlockTemplate()
 		if err != nil {
 			globalLogError(fmt.Sprintf("error fetching job template: %s", err.Error()))
-			return
+			time.Sleep(time.Millisecond * time.Duration(conf.PollInterval))
+			continue
 		}
 		jobTemplate, err := CreateJobTemplateFromIPC(tmpl)
 		if err != nil {
 			globalLogError(fmt.Sprintf("error making job template: %s", err.Error()))
+			time.Sleep(time.Millisecond * time.Duration(conf.PollInterval))
 			continue
 		}
 		/// manual inlining
@@ -958,15 +964,6 @@ func backendRoutineIPC(ctx context.Context) {
 		currTemplateLock.Unlock()
 
 		globalLog(fmt.Sprintf("==//==<the dig is mining on job {blue}%#x{/blue}!>==//==\n\ttxns: {blue}%d", currTemplate.ID, jobTemplate.NumTxns-1))
-		/// this gets shipped to each StratumClient to become a full MiningJob
 		clients.NotifyAll(jobTemplate)
-
-		// 	/// ??? submitblock or submitsolution?
-		// 	tmpl.SubmitSolution(nil, func(bt mining.BlockTemplate_submitSolution_Params) error {
-		// 		bt.SetNonce()
-		// 		bt.SetTimestamp()
-		// 		bt.SetVersion()
-		// 		return bt.SetCoinbase()
-		// 	})
 	}
 }

@@ -128,6 +128,13 @@ func (c *IpcClient) CheckBlock(block []byte) (bool, string, error) {
 			return false, "", err
 		}
 	}
+	if res.HasDebug() {
+		debug, err := res.Debug()
+		if err != nil {
+			return false, "", err
+		}
+		reason += ": " + debug
+	}
 	return res.Result(), reason, nil
 }
 
