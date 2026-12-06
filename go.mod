@@ -7,9 +7,10 @@ go 1.26.10
 // replace git.0xf0xx0.eth.limo/0xf0xx0/stratumv2 => ../stratumv2
 
 require (
+	capnproto.org/go/capnp/v3 v3.1.0-alpha.2
 	git.0xf0xx0.eth.limo/0xf0xx0/oigiki v1.4.1
 	git.0xf0xx0.eth.limo/0xf0xx0/stratum v0.0.10
-	git.0xf0xx0.eth.limo/0xf0xx0/stratumv2 v0.0.0-20261124161846-57a7411b09bc
+	git.0xf0xx0.eth.limo/0xf0xx0/stratumv2 v0.0.0-20261206170842-37b0fc943a58
 	github.com/btcsuite/btcd v0.27.0
 	github.com/btcsuite/btcd/address/v2 v2.0.1
 	github.com/btcsuite/btcd/btcutil/v2 v2.0.2
@@ -26,7 +27,6 @@ require (
 )
 
 require (
-	capnproto.org/go/capnp/v3 v3.1.0-alpha.2 // indirect
 	github.com/beorn7/perks v1.0.1 // indirect
 	github.com/btcsuite/btcd/btcec/v2 v2.5.1 // indirect
 	github.com/btcsuite/btclog v1.0.0 // indirect
@@ -51,7 +51,7 @@ require (
 	github.com/prometheus/procfs v0.23.0 // indirect
 	github.com/twitchyliquid64/golang-asm v0.15.1 // indirect
 	golang.org/x/arch v0.33.0 // indirect
-	golang.org/x/crypto v0.59.0 // indirect
+	golang.org/x/crypto v0.60.0 // indirect
 	golang.org/x/net v0.63.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
 	golang.org/x/sys v0.50.0 // indirect
