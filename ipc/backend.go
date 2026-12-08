@@ -14,12 +14,12 @@ import (
 /// i hate this highkey
 
 type IpcClient struct {
-	rpc           *generated.Rpc
-	mining        *generated.Mining
-	ctx           context.Context
-	mainThread    generated.Thread
-	waitTipThread generated.Thread
-	releaseFunc   func()
+	rpc            *generated.Rpc
+	mining         *generated.Mining
+	ctx            context.Context
+	mainThread     generated.Thread
+	waitTipThread  generated.Thread
+	releaseFunc    func()
 }
 
 type ipcContextParams interface {
@@ -60,7 +60,7 @@ func (c *IpcClient) GetBlockTemplate() (*BlockTemplate, error) {
 		return nil, err
 	}
 	return &BlockTemplate{
-		template: res.Result().AddRef(),
+		template:   res.Result().AddRef(),
 		ctx:      c.ctx,
 		thread:   c.mainThread,
 	}, nil

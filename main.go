@@ -367,7 +367,7 @@ func startup(rootCtx context.Context) error {
 
 	/// ditto for context, to kill clients cleanly
 	ctx, cancel := context.WithCancel(rootCtx)
-	// defer cancel()
+	defer cancel()
 
 	/// init backend
 	backendConnConf := &rpcclient.ConnConfig{
@@ -576,7 +576,7 @@ func startup(rootCtx context.Context) error {
 	<-sigs
 
 	globalLog("\n{yellow}stopping")
-	cancel() /// kill everything before backend
+	// cancel() /// kill everything before backend
 	/// ws shutdown handler
 	if conf.Backend.Websocket {
 		globalLog("closing websocket")
