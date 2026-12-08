@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"slices"
 	"time"
 
@@ -263,7 +264,10 @@ func CreateJobTemplateFromIPC(template *ipc.BlockTemplate) (*JobTemplate, error)
 	height := int64(0)
 	tokenizer := txscript.MakeScriptTokenizer(0, coinbaseThings.ScriptSigPrefix)
 	if !tokenizer.Next() {
-		return nil, tokenizer.Err()
+		if err := tokenizer.Err(); err != nil {
+			return nil, err
+		}
+		return nil, errors.New("empty coinbase scriptSig prefix")
 	}
 	if txscript.IsSmallInt(tokenizer.Opcode()) {
 		if tokenizer.Opcode() != txscript.OP_0 {
@@ -285,9 +289,17 @@ func CreateJobTemplateFromIPC(template *ipc.BlockTemplate) (*JobTemplate, error)
 		return nil, err
 	}
 	/// NOTE: witness gets added furst, just cause its *unique*
-	cb.TxOut[0] = &wire.TxOut{Value: 0, PkScript: coinbaseThings.Witness}
-	for _, out := range coinbaseThings.RequiredOutputs {
-		cb.AddTxOut(&wire.TxOut{Value: 0, PkScript: out})
+	cb.TxIn[0] = &wire.TxIn{Witness: wire.TxWitness{coinbaseThings.Witness[:]}}
+	for i, encoded := range coinbaseThings.RequiredOutputs {
+		r := bytes.NewReader(encoded)
+		out := &wire.TxOut{}
+		if err := wire.ReadTxOut(r, wire.ProtocolVersion, cb.Version, out); err != nil {
+			return nil, fmt.Errorf("decode required coinbase output %d: %w", i, err)
+		}
+		if r.Len() != 0 {
+			return nil, fmt.Errorf("decode required coinbase output %d: %d trailing bytes", i, r.Len())
+		}
+		cb.AddTxOut(out)
 	}
 	cbBytes := serializeCoinbaseTx(cb)
 

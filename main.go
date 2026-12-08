@@ -148,9 +148,8 @@ var (
 	currTemplate     *JobTemplate
 	currTemplateID   uint64
 	currTemplateLock sync.RWMutex
-	submissionChan   = make(chan blockSubmission, 5) /// global cause it gets passed around :\
-	triggerGBT       = make(chan struct{}, 1)        /// ditto cause of websocket
-	foundBlocks      = make([]solvedBlock, 0, 5)     /// not gonna bother mutexing this unless it becomes an issue
+	triggerGBT       = make(chan struct{}, 1)    /// global cause it gets passed around :\
+	foundBlocks      = make([]solvedBlock, 0, 5) /// not gonna bother mutexing this unless it becomes an issue
 	serverStartTime  time.Time
 
 	/// sv2
@@ -389,8 +388,22 @@ func startup(rootCtx context.Context) error {
 		return cli.Exit("did you forget to configure the backend auth? (no auth found)", constants.EXIT_CONFIG)
 	}
 	var err error
+	submissionChan := make(chan blockSubmission, 5)
+	backlog := make([]blockSubmission, 0, 3)
+	var backlogLock sync.Mutex
+	backlogClear := func() {
+		backlogLock.Lock()
+		pending := backlog
+		backlog = make([]blockSubmission, 0, 3)
+		backlogLock.Unlock()
+		for _, submission := range pending {
+			submissionChan <- submission
+		}
+	}
+
 	globalLog("{yellow}connecting to backend...")
 	backend, err = rpcclient.New(backendConnConf, &rpcclient.NotificationHandlers{
+		OnClientConnected: backlogClear,
 		/// we do not care
 		OnFilteredBlockConnected: func(height int32, _ *wire.BlockHeader, _ []*btcutil.Tx) {
 			/// ok we kinda care
@@ -502,12 +515,12 @@ func startup(rootCtx context.Context) error {
 	/// start backend and connection routines before listening
 	wg.Go(func() {
 		if ipcBackend != nil {
-			backendRoutineIPC(ctx)
+			backendRoutineIPC(ctx, submissionChan, &backlog, &backlogLock, backlogClear)
 		} else {
-			backendRoutine(ctx)
+			backendRoutine(ctx, submissionChan, &backlog, &backlogLock, backlogClear)
 		}
 	})
-	wg.Go(func() { connectionRoutine(conns, ctx) })
+	wg.Go(func() { connectionRoutine(conns, submissionChan, ctx) })
 
 	/// start listening on configured interface or ip
 	if conf.Interface != "" {
@@ -621,7 +634,7 @@ func listenerRoutine(conns chan<- net.Conn, listener net.Listener, httpAddr stri
 }
 
 // spawns clients
-func connectionRoutine(conns <-chan net.Conn, ctx context.Context) {
+func connectionRoutine(conns <-chan net.Conn, submissionChan chan<- blockSubmission, ctx context.Context) {
 	for {
 		select {
 		case <-ctx.Done():
@@ -639,7 +652,7 @@ func connectionRoutine(conns <-chan net.Conn, ctx context.Context) {
 }
 
 // handles templates, block notifications, and block submissions
-func backendRoutine(ctx context.Context) {
+func backendRoutine(ctx context.Context, submissionChan chan blockSubmission, backlog *[]blockSubmission, backlogMu *sync.Mutex, backlogClear func()) {
 	getBlockCountPoll := func() {
 		/// wait for the initial template
 	busywait:
@@ -758,6 +771,9 @@ func backendRoutine(ctx context.Context) {
 					})
 					if err != nil {
 						globalLogError(fmt.Sprintf("error from backend while submitting block: %s", err))
+						backlogMu.Lock()
+						*backlog = append(*backlog, submission)
+						backlogMu.Unlock()
 						continue
 					}
 					/// submitblock returns null on success and a rejection string otherwise
@@ -842,6 +858,8 @@ func backendRoutine(ctx context.Context) {
 			continue
 		}
 
+		backlogClear()
+
 		jobTemplate, err := CreateJobTemplate(template)
 		if err != nil {
 			globalLogError(fmt.Sprintf("error making job template: %s", err.Error()))
@@ -860,14 +878,13 @@ func backendRoutine(ctx context.Context) {
 	}
 }
 
-func backendRoutineIPC(ctx context.Context) {
+func backendRoutineIPC(ctx context.Context, submissionChan chan blockSubmission, backlog *[]blockSubmission, backlogMu *sync.Mutex, backlogClear func()) {
 	var prevTip *chainhash.Hash /// waittipchanged returns immediately on nil
 	/// use that to trigger the furst job
 	jobInterval := float64(time.Duration(conf.JobInterval) * time.Second / time.Millisecond)
 
 	/// block submissions
 	go func() {
-		backlog := make([][]byte, 0, 1)
 		for {
 			/// furst come furst serve
 			select {
@@ -880,7 +897,9 @@ func backendRoutineIPC(ctx context.Context) {
 					success, reason, err := ipcBackend.SubmitBlock(serializeSubmissionBlock(submission))
 					if err != nil {
 						globalLogError(fmt.Sprintf("error from backend while submitting block: %s", err))
-						backlog = append(backlog, serializeSubmissionBlock(submission))
+						backlogMu.Lock()
+						*backlog = append(*backlog, submission)
+						backlogMu.Unlock()
 						continue
 					}
 					/// submitblock returns true on success and a rejection string otherwise
@@ -962,6 +981,7 @@ func backendRoutineIPC(ctx context.Context) {
 							return
 						}
 						globalLogError("{green}reconnected to ipc")
+						backlogClear() /// wait for the backlog to clear before creating new template
 						break
 					}
 					globalLogError("ipc disconnected, waiting for backend...")
@@ -988,6 +1008,7 @@ func backendRoutineIPC(ctx context.Context) {
 		jobTemplate, err := CreateJobTemplateFromIPC(tmpl)
 		if err != nil {
 			globalLogError(fmt.Sprintf("error making job template: %s", err.Error()))
+			tmpl.Release()
 			time.Sleep(time.Millisecond * time.Duration(conf.PollInterval))
 			continue
 		}
