@@ -1032,7 +1032,7 @@ func (client *StratumClient) createJob(template *JobTemplate) MiningJob {
 		MaxTime:                template.MaxTime,
 		NetworkDiff:            template.NetworkDiff,
 		PrevBlock:              &blockHeader.PrevBlock,
-		RawTxns:                template.RawTxns,
+		RawTxns:                &template.RawTxns,
 		NumTxns:                template.NumTxns,
 		Bits:                   template.Bits,
 	}
@@ -1253,7 +1253,7 @@ func (client *StratumClient) validateShareSubmission(share *commonShare, m *stra
 				Nonce:      updatedHeader.Nonce,
 			},
 			Height:   job.Height,
-			RawTxns:  job.RawTxns,
+			RawTxns:  *job.RawTxns,
 			NumTxns:  job.NumTxns,
 			Coinbase: job.CoinbaseTx.Copy(),
 			Share:    share,

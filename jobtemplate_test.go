@@ -256,7 +256,7 @@ func TestRawTemplateAndSubmission(t *testing.T) {
 	sub := blockSubmission{
 		Header:   *header,
 		Height:   miningJob.Height,
-		RawTxns:  miningJob.RawTxns,
+		RawTxns:  *miningJob.RawTxns,
 		NumTxns:  miningJob.NumTxns,
 		Coinbase: miningJob.CoinbaseTx.Copy(),
 		Share:    share,

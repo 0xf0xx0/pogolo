@@ -48,7 +48,7 @@ type MiningJob struct {
 	merkleScratch          []*chainhash.Hash // preallocated [coinbase, ...MerkleBranch] scratch for UpdateHeader; slot 0 points to a per-job buffer
 	CoinbaseExtranonce2Idx int               // for faster merkle root calc
 	PrevBlock              *chainhash.Hash   // pointer to hash in header
-	RawTxns                []byte            // shared, pre-serialized non-coinbase transactions
+	RawTxns                *[]byte           // shared, pre-serialized non-coinbase transactions
 	NumTxns                uint64            // total transaction count, including the coinbase
 	NetworkDiff            float64
 	ID                     uint64

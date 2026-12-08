@@ -867,6 +867,7 @@ func backendRoutineIPC(ctx context.Context) {
 
 	/// block submissions
 	go func() {
+		backlog := make([][]byte, 0, 1)
 		for {
 			/// furst come furst serve
 			select {
@@ -879,6 +880,7 @@ func backendRoutineIPC(ctx context.Context) {
 					success, reason, err := ipcBackend.SubmitBlock(serializeSubmissionBlock(submission))
 					if err != nil {
 						globalLogError(fmt.Sprintf("error from backend while submitting block: %s", err))
+						backlog = append(backlog, serializeSubmissionBlock(submission))
 						continue
 					}
 					/// submitblock returns true on success and a rejection string otherwise
