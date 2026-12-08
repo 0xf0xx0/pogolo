@@ -201,6 +201,9 @@ func getInfo(res http.ResponseWriter, req *http.Request) {
 		bestDiff = max(bestDiff, client.stats.bestDiff)
 		hashrateSum += client.stats.HashrateH()
 	}
+	for _, bl00k := range foundBlocks {
+		bestDiff = max(bestDiff, bl00k.Diff)
+	}
 	authorityKey := ""
 	if sv2AuthorityKeypair != nil {
 		authorityKey = stratumv2.SerializeAuthorityKey(sv2AuthorityKeypair.PublicKey())
