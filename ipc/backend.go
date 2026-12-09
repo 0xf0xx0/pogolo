@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net"
+	"sync"
 
 	"capnproto.org/go/capnp/v3/flowcontrol"
 	"capnproto.org/go/capnp/v3/rpc"
@@ -14,12 +15,13 @@ import (
 /// i hate this highkey
 
 type IpcClient struct {
-	rpc            *generated.Rpc
-	mining         *generated.Mining
-	ctx            context.Context
-	mainThread     generated.Thread
-	waitTipThread  generated.Thread
-	releaseFunc    func()
+	rpc           *generated.Rpc
+	mining        *generated.Mining
+	ctx           context.Context
+	mainThread    generated.Thread
+	waitTipThread generated.Thread
+	releaseFunc   func()
+	submitMu      sync.Mutex
 }
 
 type ipcContextParams interface {
@@ -60,9 +62,9 @@ func (c *IpcClient) GetBlockTemplate() (*BlockTemplate, error) {
 		return nil, err
 	}
 	return &BlockTemplate{
-		template:   res.Result().AddRef(),
+		template: res.Result().AddRef(),
 		ctx:      c.ctx,
-		thread:   c.mainThread,
+		thread:   c.mainThread.AddRef(),
 	}, nil
 }
 
@@ -77,6 +79,8 @@ func (c *IpcClient) GetBlockTemplate() (*BlockTemplate, error) {
 // witness reserved value. The block must be fully formed, including the
 // coinbase witness when a witness commitment is present.
 func (c *IpcClient) SubmitBlock(block []byte) (bool, string, error) {
+	c.submitMu.Lock()
+	defer c.submitMu.Unlock()
 	future, release := c.mining.SubmitBlock(c.ctx, func(m generated.Mining_submitBlock_Params) error {
 		if err := setContextThread(m, c.mainThread); err != nil {
 			return err
@@ -224,17 +228,26 @@ func (c *IpcClient) WaitTipChanged(currentTip *chainhash.Hash, timeoutMs float64
 // templates and in-flight calls belong to the old session and fail when it is
 // released. Callers must serialize Reconnect with calls on the client.
 func (c *IpcClient) Reconnect(conn net.Conn) error {
+	c.submitMu.Lock()
+	defer c.submitMu.Unlock()
 	replacement, err := NewClient(conn, c.ctx)
 	if err != nil {
 		return err
 	}
 	oldRelease := c.releaseFunc
-	*c = *replacement
+	c.rpc = replacement.rpc
+	c.mining = replacement.mining
+	c.ctx = replacement.ctx
+	c.mainThread = replacement.mainThread
+	c.waitTipThread = replacement.waitTipThread
+	c.releaseFunc = replacement.releaseFunc
 	oldRelease()
 	return nil
 }
 
 func (c *IpcClient) Release() {
+	c.submitMu.Lock()
+	defer c.submitMu.Unlock()
 	c.releaseFunc()
 }
 
@@ -320,7 +333,7 @@ func NewClient(conn net.Conn, ctx context.Context) (*IpcClient, error) {
 	}
 	miningResult := mresult.Result().AddRef()
 	releases = append(releases, miningResult.Release)
-	miningResult.SetFlowLimiter(flowcontrol.NewFixedLimiter(1 << 16))
+	miningResult.SetFlowLimiter(flowcontrol.NewFixedLimiter(1 << 23))
 
 	client := &IpcClient{
 		mining:        &miningResult,

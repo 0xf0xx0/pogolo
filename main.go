@@ -628,7 +628,6 @@ func listenerRoutine(conns chan<- net.Conn, listener net.Listener, httpAddr stri
 		case <-ctx.Done():
 			return
 		case conns <- conn:
-		default:
 		}
 	}
 }

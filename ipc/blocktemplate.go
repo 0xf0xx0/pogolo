@@ -208,6 +208,7 @@ func (t *BlockTemplate) SubmitSolution(version, timestamp, nonce uint32, coinbas
 // Release releases the local block template capability reference.
 func (t *BlockTemplate) Release() {
 	t.template.Release()
+	t.thread.Release()
 }
 
 func copyInt64List(list capnp.Int64List) []int64 {

@@ -170,7 +170,7 @@ func initAPI() {
 		}
 
 		metrics.Uptime.Set(time.Since(serverStartTime).Seconds())
-		metrics.TemplateHeight.Set(float64(currTemplateID))
+		metrics.TemplateHeight.Set(float64(currTemplate.Height))
 		metrics.TotalWorkers.Set(float64(allClientsLen))
 		metrics.TotalHashrate.Set(hashrateSum)
 		metrics.BestDiff.Set(bestDiff)
@@ -234,16 +234,16 @@ func getInfo(res http.ResponseWriter, req *http.Request) {
 		TotalHashrate: hashrateSum / 1e6,
 		BestDiff:      bestDiff,
 		TotalWorkers:  uint64(len(allClients)),
-		BlockHeight:   uint64(currTemplate.Height),
+		BlockHeight:   uint64(tmpl.Height),
 		BlocksFound:   foundBlocks,
-		NetworkDiff:   currTemplate.NetworkDiff,
+		NetworkDiff:   tmpl.NetworkDiff,
 		Version:       VERSION,
 		ActiveChain:   backendChainParams.Name,
 		AuthorityKey:  authorityKey,
 		CurrentJob: jobInfo{
-			ID:       strconv.FormatUint(currTemplate.ID, 16),
-			TxnCount: currTemplate.NumTxns - 1, // -1 cause it includes coinbase
-			Subsidy:  currTemplate.Subsidy,
+			ID:       strconv.FormatUint(tmpl.ID, 16),
+			TxnCount: tmpl.NumTxns - 1, // -1 cause it includes coinbase
+			Subsidy:  tmpl.Subsidy,
 		},
 	})
 }

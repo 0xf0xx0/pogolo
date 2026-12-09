@@ -1222,6 +1222,7 @@ func (client *StratumClient) validateShareSubmission(share *commonShare, m *stra
 	client.shareHashMutex.Lock()
 	/// check if share is dupe
 	if _, ok := client.shareHashes[shareHashXXH3]; ok {
+		client.shareHashMutex.Unlock()
 		if m != nil {
 			client.writeSv1Msg(m.RespondError(constants.ERROR_DUPE_SHARE))
 		} else {
@@ -1329,6 +1330,7 @@ func (client *StratumClient) batchSv2SubmissionsRoutine(ctx context.Context) {
 			/// just in case
 			if batchSize >= 65500 {
 				remainingWindow = 0
+				timer.Reset(remainingWindow)
 				continue
 			}
 

@@ -288,6 +288,7 @@ func CreateJobTemplateFromIPC(template *ipc.BlockTemplate) (*JobTemplate, error)
 	if err != nil {
 		return nil, err
 	}
+	cb.TxOut[0] = &wire.TxOut{}
 	/// NOTE: witness gets added furst, just cause its *unique*
 	cb.TxIn[0] = &wire.TxIn{Witness: wire.TxWitness{coinbaseThings.Witness[:]}}
 	for i, encoded := range coinbaseThings.RequiredOutputs {
