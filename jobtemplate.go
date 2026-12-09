@@ -218,6 +218,8 @@ func CreateJobTemplate(template *btcjson.GetBlockTemplateResult) (*JobTemplate, 
 	return job, nil
 }
 
+// / this is very sloppy and has edge cases, ik
+// / deciding whether keeping ipc is worth it
 func CreateJobTemplateFromIPC(template *ipc.BlockTemplate) (*JobTemplate, error) {
 	header := &wire.BlockHeader{}
 	/// everything is done for us by Core
