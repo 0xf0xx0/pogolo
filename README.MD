@@ -7,6 +7,7 @@ start it, point your miners to it, and watch the logs roll by
 
 infinite thanks to btcd for bitcoin tooling and public-pool for reference  
 [![Get pogolo on umbrelOS](https://apps.umbrel.com/api/app/pogolo/badge-dark.svg)](https://apps.umbrel.com/app/pogolo)
+[![Get pogolo on Start9](https://start9.com/design/badge/badge_dark.svg)](https://marketplace.start9.com/?registry=https:%2F%2Fcommunity-registry.start9.com&id=pogolo)
 
 _want a go pool you can run on the public internet? check out https://github.com/Distortions81/M45-Core-goPool!_
 
